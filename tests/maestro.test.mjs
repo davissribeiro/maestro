@@ -281,7 +281,22 @@ test('cli.mjs cobre consulta pontual, --plano via stdin, --salvar, --proximo, --
     assert.equal(planRun.status, 0, planRun.stderr);
     assert.match(planRun.stdout, /PLANO: App Saúde \(3 etapas\)/);
     assert.match(planRun.stdout, /SALVO EM:/);
+    assert.match(planRun.stdout, /REGRA AGENTS\.md:.*\(created\)/);
     assert.ok(fs.existsSync(saved));
+    const agentsPath = path.join(dir, 'AGENTS.md');
+    assert.ok(fs.existsSync(agentsPath));
+    const firstAgents = fs.readFileSync(agentsPath, 'utf8');
+    assert.match(firstAgents, /## Acompanhamento do Maestro/);
+
+    // Rodar uma segunda vez não deve duplicar o bloco no AGENTS.md
+    const secondRun = spawnSync(process.execPath, [CLI, '--plano', '-', '--salvar', saved], {
+      input: SAMPLE_PLAN,
+      encoding: 'utf8',
+      env: {...process.env, MAESTRO_DATA_DIR: dir},
+    });
+    assert.equal(secondRun.status, 0, secondRun.stderr);
+    assert.match(secondRun.stdout, /REGRA AGENTS\.md:.*\(already-present\)/);
+    assert.equal(fs.readFileSync(agentsPath, 'utf8'), firstAgents);
 
     const nextRun = spawnSync(process.execPath, [CLI, '--proximo', saved], {
       encoding: 'utf8',

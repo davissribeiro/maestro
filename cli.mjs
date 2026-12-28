@@ -17,7 +17,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {advise} from './core/advisor.mjs';
-import {evaluatePlan, nextStepFromPlan, projectRuleSnippet} from './core/plan.mjs';
+import {ensureProjectRule, evaluatePlan, nextStepFromPlan, projectRuleSnippet} from './core/plan.mjs';
 import {loadProfile} from './core/store.mjs';
 
 function parseArgs(argv) {
@@ -32,6 +32,7 @@ function parseArgs(argv) {
     quotas: [],
     planSource: '',
     savePlanTo: '',
+    skipRule: false,
     nextPlanPath: '',
     projectRule: false,
     planFileName: 'PLANO_MAESTRO.md',
@@ -57,6 +58,7 @@ function parseArgs(argv) {
     else if (a === '--cota' || a === '--quota') opts.quotas.push(take(i++, a));
     else if (a === '--plano' || a === '--plan') opts.planSource = take(i++, a);
     else if (a === '--salvar' || a === '--save') opts.savePlanTo = take(i++, a);
+    else if (a === '--sem-regra' || a === '--no-rule') opts.skipRule = true;
     else if (a === '--proximo' || a === '--next') opts.nextPlanPath = take(i++, a);
     else if (a === '--regra-projeto' || a === '--project-rule') opts.projectRule = true;
     else opts.text.push(a);
@@ -80,7 +82,8 @@ function usage() {
     '  node cli.mjs "<descrição da tarefa>" [opções]     Consulta pontual de 1 tarefa',
     '',
     'Opções:',
-    '  --salvar <arquivo.md>    Salva o PLANO_MAESTRO.md gerado (usado com --plano)',
+    '  --salvar <arquivo.md>    Salva PLANO_MAESTRO.md e já garante a regra em AGENTS.md',
+    '  --sem-regra              Usado com --salvar para não tocar no AGENTS.md',
     '  --sem "<modelo>"         Exclui modelo(s) só nesta consulta (ex.: --sem "Opus,Sonnet")',
     '  --cota "<modelo=nivel>"  Ajusta cota só nesta consulta (ex.: --cota "Neon=Escassa")',
     '  --atual <modelo>         Modelo selecionado atualmente (consulta pontual)',
@@ -131,9 +134,11 @@ try {
       process.stderr.write(`Erro: ${res.error}\n`);
       process.exit(1);
     }
+    let ruleResult = null;
     if (opts.savePlanTo) {
       fs.mkdirSync(path.dirname(path.resolve(opts.savePlanTo)), {recursive: true});
       fs.writeFileSync(opts.savePlanTo, res.planMarkdown, 'utf8');
+      if (!opts.skipRule) ruleResult = ensureProjectRule(opts.savePlanTo);
     }
     if (opts.json) {
       process.stdout.write(
@@ -143,13 +148,20 @@ try {
           scarceWarnings: res.scarceWarnings,
           warnings: res.warnings,
           savedTo: opts.savePlanTo || null,
+          projectRule: ruleResult,
         }) + '\n'
       );
     } else if (opts.markdown) {
       process.stdout.write(res.planMarkdown);
     } else {
-      const savedLine = opts.savePlanTo ? `\nSALVO EM: ${opts.savePlanTo}` : '';
-      process.stdout.write(res.compactText + savedLine + '\n');
+      const extra = [];
+      if (opts.savePlanTo) {
+        extra.push(`SALVO EM: ${opts.savePlanTo}`);
+        if (ruleResult) extra.push(`REGRA AGENTS.md: ${ruleResult.path} (${ruleResult.status})`);
+      } else {
+        extra.push('DICA: ao fechar o plano, rode com --salvar <pasta-do-projeto>/PLANO_MAESTRO.md para salvar o plano e gravar a regra de acompanhamento em AGENTS.md automaticamente.');
+      }
+      process.stdout.write(res.compactText + '\n' + extra.join('\n') + '\n');
     }
     process.exit(0);
   }

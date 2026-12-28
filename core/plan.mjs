@@ -5,6 +5,8 @@
 // - arquivo pronto PLANO_MAESTRO.md com checkboxes e tabela de modelos
 // - resumo de acompanhamento (próxima etapa desbloqueada + modelo sugerido)
 // - regra curta para colar no AGENTS.md do projeto (funciona no PC e na nuvem)
+import fs from 'node:fs';
+import path from 'node:path';
 import {
   CATEGORY_NAMES,
   COMPLEXITY,
@@ -259,6 +261,28 @@ export function projectRuleSnippet(planFile = 'PLANO_MAESTRO.md') {
     '  > **Próxima:** Etapa Y (*título*) — **Modelo sugerido:** <modelo de `' + planFile + '`> *(alternativas: ...)*.',
     '- Lembre que quem troca o modelo no menu do Antigravity é o usuário. Não rode o `cli.mjs` de novo em mensagens comuns; consulte novamente apenas se o plano mudar ou se o usuário pedir.',
   ].join('\n');
+}
+
+// Garante que o AGENTS.md na mesma pasta do PLANO_MAESTRO.md tenha o bloco curto de acompanhamento, sem duplicar nem apagar regras existentes.
+export function ensureProjectRule(planFilePath) {
+  const absPlan = path.resolve(planFilePath);
+  const dir = path.dirname(absPlan);
+  const agentsPath = path.join(dir, 'AGENTS.md');
+  const snippet = projectRuleSnippet(path.basename(absPlan));
+
+  fs.mkdirSync(dir, {recursive: true});
+  if (fs.existsSync(agentsPath)) {
+    const current = fs.readFileSync(agentsPath, 'utf8');
+    if (/^##\s+Acompanhamento do Maestro\b/im.test(current)) {
+      return {path: agentsPath, status: 'already-present'};
+    }
+    const sep = current.trimEnd() ? '\n\n' : '';
+    fs.writeFileSync(agentsPath, current.trimEnd() + sep + snippet + '\n', 'utf8');
+    return {path: agentsPath, status: 'appended'};
+  }
+
+  fs.writeFileSync(agentsPath, '# Regras do projeto\n\n' + snippet + '\n', 'utf8');
+  return {path: agentsPath, status: 'created'};
 }
 
 export function evaluatePlan({

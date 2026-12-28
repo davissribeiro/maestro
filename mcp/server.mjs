@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import {advise} from '../core/advisor.mjs';
-import {evaluatePlan, nextStepFromPlan} from '../core/plan.mjs';
+import {ensureProjectRule, evaluatePlan, nextStepFromPlan} from '../core/plan.mjs';
 import {
   getConversationMode,
   getDataDir,
@@ -202,8 +202,10 @@ function handleToolCall(name, args = {}) {
       fs.mkdirSync(path.dirname(path.resolve(args.salvarEm)), {recursive: true});
       fs.writeFileSync(args.salvarEm, res.planMarkdown, 'utf8');
     }
+    const ruleResult = args.salvarEm && args.aplicarRegraProjeto !== false ? ensureProjectRule(args.salvarEm) : null;
     const parts = [res.compactText];
     if (args.salvarEm) parts.push(`SALVO EM: ${args.salvarEm}`);
+    if (ruleResult) parts.push(`REGRA AGENTS.md: ${ruleResult.path} (${ruleResult.status})`);
     if (args.incluirRegraProjeto) parts.push('', '--- REGRA PARA AGENTS.md ---', res.projectRule);
     return textResult(parts.join('\n'));
   }

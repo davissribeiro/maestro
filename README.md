@@ -10,10 +10,10 @@ Plugin **gratuito e local** (e também CLI ultra-econômica para sessões na nuv
 
 Em vez de gastar tokens ou te interromper em toda mensagem pequena, o uso mais forte do Maestro é **no planejamento do projeto**:
 
-1. Você envia a ideia inteira do projeto na **Mensagem 1** (usando um modelo forte, como Neon) e pede para planejar com o Maestro.
+1. Você envia a ideia inteira do projeto na **Mensagem 1** (usando um modelo forte, como Neon) e só diz: **"Planeje esse projeto com o Maestro"**.
 2. A IA organiza as etapas (objetivo, entrega, dependências, tipo de trabalho, dificuldade e palpite de modelo) e passa **o plano inteiro de uma vez** para o Maestro.
-3. O Maestro bate todas as etapas e os palpites da IA com as **412 medições reais** de `data/evidence.json` e suas cotas, gerando o **`PLANO_MAESTRO.md`** pronto no projeto.
-4. Uma regra curta (5 linhas) no `AGENTS.md` do projeto faz a IA marcar cada etapa concluída e encerrar a entrega com um rodapé simples:
+3. O próprio Maestro bate tudo com as **412 medições reais** de `data/evidence.json` e suas cotas, salva **`PLANO_MAESTRO.md`** no projeto **e já grava automaticamente** o bloco curto de acompanhamento no **`AGENTS.md`** do projeto (sem apagar regras que já existam).
+4. A partir daí, sempre que uma etapa terminar, a IA marca `[x]` no plano e fecha a resposta com um rodapé simples:
    > **Maestro:** Etapa 2 concluída (*Banco de dados e API*).
    > **Próxima:** Etapa 3 (*Telas de registro*) — **Modelo sugerido:** Gemini Helium *(alternativas: Gemini 4 Neon)*.
 5. Você decide se troca o modelo no menu do Antigravity e manda *"Vamos fazer a Etapa 3"*.
