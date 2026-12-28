@@ -109,6 +109,7 @@ export function advise({
   complexity = '',
   surface = 'repo',
   currentModel = '',
+  plannerAi = '',
 }) {
   const ev = loadEvidence();
   const safeText = String(text ?? '').trim();
@@ -122,6 +123,7 @@ export function advise({
     taskCategory: validCategory,
     complexity: validComplexity,
     surface: validSurface,
+    plannerAi: String(plannerAi ?? '').trim(),
   };
 
   const rec = recommend({step, project: null, models, ev, experiences});
@@ -129,6 +131,15 @@ export function advise({
   const effort = bestEffortLabel(rec);
   const effortPt = effort ? formatEffortPt(effort) : '';
   const current = leaderName ? matchCurrentModel(currentModel, leaderName) : {known: false, same: null, label: currentModel};
+
+  const formatCellCompact = c => {
+    const ver = c.version && !/^n[ãa]o\b/i.test(c.version) && !c.name.includes(c.version) ? ' ' + c.version : '';
+    const top = c.ranked
+      .slice(0, 3)
+      .map(r => `${r.variant} ${r.score}${r.effort && !r.effort.startsWith('não') ? ` (${r.effort})` : ''}`)
+      .join(', ');
+    return `${c.name}${ver}: ${top}`;
+  };
 
   const cellLines = (rec.cells || []).slice(0, 4).map(c => {
     const top = c.ranked.slice(0, 3).map(r => `${r.variant} (${r.score}${r.effort && !r.effort.startsWith('não') ? ', ' + r.effort : ''})`).join(' · ');
@@ -144,6 +155,12 @@ export function advise({
   if (notInAntigravity.length) {
     extraWarnings.push('Alguns placares de código não mediram todos os modelos dentro do Antigravity.');
   }
+
+  const reasonText = rec.decidedWhy
+    ? rec.decidedWhy
+    : rec.fit?.reason
+      ? `${rec.fit.reason}${rec.strongest && !rec.fit.sameAsStrongest ? ` (mais forte: ${rec.strongest.variant})` : ''}`
+      : rec.headline;
 
   const lines = [];
   if (leaderName) {
@@ -164,10 +181,11 @@ export function advise({
   lines.push(
     `- Tipo lido: ${rec.categories.map(c => c.name).join(' / ')} · Dificuldade: **${COMPLEXITY[rec.complexity.level]}** · ${STATUS_LABEL[rec.status] || rec.status}`
   );
-  if (rec.decidedWhy) {
-    lines.push(`- Motivo: ${rec.decidedWhy}`);
-  } else if (rec.fit?.reason) {
-    lines.push(`- Motivo: ${rec.fit.reason}${rec.strongest && !rec.fit.sameAsStrongest ? ` (mais forte: ${rec.strongest.variant})` : ''}`);
+  if (reasonText) {
+    lines.push(`- Motivo: ${reasonText}`);
+  }
+  if (rec.plannerOpinion) {
+    lines.push(`- Opinião sugerida (${rec.plannerOpinion.text}): ${rec.plannerOpinion.verdict}`);
   }
   if (rec.alternatives?.length) {
     lines.push(`- Alternativas: ${rec.alternatives.slice(0, 3).map(a => a.variant).join(', ')}`);
@@ -179,6 +197,29 @@ export function advise({
     lines.push('', ...extraWarnings.map(w => `> ${w}`));
   }
 
+  // Formato ultra-enxuto para economizar tokens em sessões remotas (mantendo todos os dados que baseiam a decisão).
+  const compact = [];
+  const headRight = current.orchestrator
+    ? ` [atual: Orchestrator (${current.label})]`
+    : current.same === true
+      ? ' [já selecionado]'
+      : current.same === false
+        ? ` [atual: ${current.label}]`
+        : '';
+  compact.push(
+    leaderName
+      ? `RECOMENDADO: ${leaderName}${effortPt ? ` (esforço medido: ${effortPt})` : ''}${headRight}`
+      : `RECOMENDADO: nenhum (${rec.headline})`
+  );
+  compact.push(
+    `CLASSE: ${rec.categories.map(c => c.name).join(' / ')} | ${COMPLEXITY[rec.complexity.level]} | ${STATUS_LABEL[rec.status] || rec.status}`
+  );
+  if (reasonText) compact.push(`MOTIVO: ${reasonText}`);
+  if (rec.plannerOpinion) compact.push(`SUGERIDO (${rec.plannerOpinion.text}): ${rec.plannerOpinion.verdict}`);
+  if (rec.alternatives?.length) compact.push(`ALTERNATIVAS: ${rec.alternatives.slice(0, 3).map(a => a.variant).join(', ')}`);
+  if (rec.cells?.length) compact.push(`PLACARES: ${rec.cells.slice(0, 4).map(formatCellCompact).join(' | ')}`);
+  if (extraWarnings.length) compact.push(`AVISOS: ${extraWarnings.join(' ')}`);
+
   return {
     recommendedModel: leaderName,
     recommendedEffort: effort,
@@ -189,6 +230,7 @@ export function advise({
     complexity: rec.complexity,
     headline: rec.headline,
     current,
+    plannerOpinion: rec.plannerOpinion || null,
     cellsCount: (rec.cells || []).length,
     cells: (rec.cells || []).map(c => ({
       name: c.name,
@@ -201,5 +243,6 @@ export function advise({
     unmeasured: rec.unmeasured || [],
     notes: [...(rec.notes || []), ...extraWarnings],
     summaryMarkdown: lines.join('\n'),
+    compactText: compact.join('\n'),
   };
 }

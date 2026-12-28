@@ -52,6 +52,17 @@ Requisito: ter o **Node.js 20+** instalado (não precisa rodar `npm install` —
 Os seus ajustes de cota, experiências e estado ligado/desligado ficam apenas no seu computador, em JSON:
 - Na pasta `PLUGIN_DATA` gerenciada pelo Antigravity (ou em `~/.maestro-antigravity` se rodar fora dele).
 
+## Uso econômico na nuvem (Agentes Remotos) ou terminal
+
+Em conversas na nuvem (onde o plugin local não carrega), basta anexar este repositório ao projeto e chamar o comando enxuto `cli.mjs`. Ele devolve em 5 a 7 linhas todas as informações que sustentam a decisão (modelo, esforço medido, tipo/dificuldade, motivo, alternativas, placares e avisos), gastando o mínimo de tokens:
+
+```bash
+node cli.mjs "arquitetar o banco de dados e a segurança" --atual gemini-helium-high
+node cli.mjs "revisar textos da documentação" --dificuldade simple --sugerido "Gemini Helium"
+```
+
+Opções disponíveis: `--atual`, `--dificuldade` (`simple|medium|complex`), `--categoria`, `--onde` (`repo|chat|web|files`), `--sugerido`, `--md` e `--json`.
+
 ## Testes
 
 ```bash
@@ -62,10 +73,11 @@ npm test
 
 ## Estrutura do projeto
 
+- `cli.mjs` — consulta direta ultra-econômica (ideal para sessões na nuvem/terminal)
 - `plugin.json` — identificação do plugin no Antigravity
-- `hooks.json` + `hooks/pre-invocation.mjs` — roda antes da resposta (sem gastar cota)
+- `hooks.json` + `hooks/pre-invocation.mjs` — roda antes da resposta no modo local (sem gastar cota)
 - `mcp_config.json` + `mcp/server.mjs` — ferramentas que a IA pode chamar para recomendar, ligar/desligar, atualizar cotas e registrar experiências
 - `rules/AGENTS.md` + `skills/maestro/SKILL.md` — instruções para a IA do Antigravity
 - `core/` — motor de recomendação reaproveitado do Orquestrador (`recommend.js`, `evidence.js`, `tools-list.js`) + `advisor.mjs` e `store.mjs`
 - `data/` — `evidence.json` (benchmarks reais) e `default-models.json` (seus 6 modelos do Antigravity)
-- `tests/maestro.test.mjs` — testes automatizados do hook, do servidor MCP e da lógica
+- `tests/maestro.test.mjs` — testes automatizados do CLI, do hook, do servidor MCP e da lógica

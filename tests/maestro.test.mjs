@@ -157,7 +157,45 @@ test('servidor MCP stdio responde initialize, tools/list e todas as 5 ferramenta
     assert.match(lines[3].result.content[0].text, /ligado/);
     assert.match(lines[4].result.content[0].text, /Escassa/);
     assert.match(lines[5].result.content[0].text, /Experiência registrada/);
-    assert.match(lines[6].result.content[0].text, /Maestro/);
+    assert.match(lines[6].result.content[0].text, /RECOMENDADO:/);
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('cli.mjs devolve saída ultra-enxuta com todas as evidências e confere --sugerido', () => {
+  const dir = makeTempDir();
+  const CLI = path.join(ROOT, 'cli.mjs');
+  try {
+    const res = spawnSync(
+      process.execPath,
+      [
+        CLI,
+        'arquitetar a segurança e refatorar o motor de cálculo do backend',
+        '--atual',
+        'gemini-helium-high',
+        '--sugerido',
+        'Gemini 4 Neon',
+      ],
+      {encoding: 'utf8', env: {...process.env, MAESTRO_DATA_DIR: dir}}
+    );
+    assert.equal(res.status, 0, res.stderr);
+    const lines = res.stdout.trim().split('\n');
+    assert.ok(lines.length <= 8, `Esperava saída enxuta (<= 8 linhas), veio ${lines.length}`);
+    assert.match(res.stdout, /^RECOMENDADO:/m);
+    assert.match(res.stdout, /^CLASSE:/m);
+    assert.match(res.stdout, /^MOTIVO:/m);
+    assert.match(res.stdout, /^SUGERIDO \(Gemini 4 Neon\):/m);
+    assert.match(res.stdout, /^PLACARES:/m);
+
+    const resJson = spawnSync(process.execPath, [CLI, '--json', 'organizar checklist do README'], {
+      encoding: 'utf8',
+      env: {...process.env, MAESTRO_DATA_DIR: dir},
+    });
+    assert.equal(resJson.status, 0, resJson.stderr);
+    const parsed = JSON.parse(resJson.stdout);
+    assert.ok(parsed.recommendedModel);
+    assert.ok(Array.isArray(parsed.cells));
   } finally {
     fs.rmSync(dir, {recursive: true, force: true});
   }

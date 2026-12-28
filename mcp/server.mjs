@@ -43,6 +43,10 @@ const TOOLS = [
           type: 'string',
           description: 'Nome do modelo selecionado atualmente (opcional, para comparar).',
         },
+        sugerido: {
+          type: 'string',
+          description: 'Modelo sugerido pela IA planejadora para conferir com os placares (opcional).',
+        },
       },
       required: ['pedido'],
     },
@@ -134,8 +138,9 @@ function handleToolCall(name, args = {}) {
       complexity: args.dificuldade || '',
       surface: args.ondeRoda || 'repo',
       currentModel: args.modeloAtual || '',
+      plannerAi: args.sugerido || '',
     });
-    return textResult(res.summaryMarkdown + '\n\n```json\n' + JSON.stringify(res, null, 2) + '\n```');
+    return textResult(res.compactText);
   }
 
   if (name === 'maestro_status') {
