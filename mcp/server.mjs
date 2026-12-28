@@ -1,8 +1,11 @@
 // Servidor MCP stdio do Maestro em Node.js puro (zero dependências externas).
-// Expõe ferramentas para recomendar modelos por benchmark, ligar/desligar o conselho,
-// ajustar acessos/cotas e registrar experiências de entrega.
+// Expõe ferramentas para avaliar planos completos, consultar próxima etapa, recomendar
+// modelos pontualmente, ligar/desligar o conselho, ajustar cotas e registrar experiências.
+import fs from 'node:fs';
+import path from 'node:path';
 import readline from 'node:readline';
 import {advise} from '../core/advisor.mjs';
+import {evaluatePlan, nextStepFromPlan} from '../core/plan.mjs';
 import {
   getConversationMode,
   getDataDir,
@@ -13,14 +16,60 @@ import {
 } from '../core/store.mjs';
 import {CATEGORY_NAMES, COMPLEXITY, QUOTAS, SURFACES} from '../core/recommend.js';
 
-const SERVER_INFO = {name: 'maestro', version: '0.1.0'};
+const SERVER_INFO = {name: 'maestro', version: '0.2.0'};
 const SUPPORTED_PROTOCOL = '2024-11-05';
 
 const TOOLS = [
   {
+    name: 'maestro_avaliar_plano',
+    description:
+      'Avalia todas as etapas de um plano de projeto em uma única chamada usando os benchmarks reais do Maestro. Confere as sugestões da IA planejadora, alerta se alguma cota escassa aparecer demais e opcionalmente salva PLANO_MAESTRO.md.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        plano: {
+          type: 'string',
+          description:
+            'Texto do plano em Markdown (## Etapa 1: Título com Objetivo, Depende de, Tipo de trabalho, Dificuldade, Onde roda, IA sugerida) ou JSON.',
+        },
+        salvarEm: {
+          type: 'string',
+          description: 'Caminho opcional para salvar o PLANO_MAESTRO.md pronto (ex.: /caminho/do/projeto/PLANO_MAESTRO.md).',
+        },
+        sem: {
+          type: 'array',
+          items: {type: 'string'},
+          description: 'Modelos para desconsiderar apenas nesta avaliação (ex.: ["Opus"]).',
+        },
+        cotas: {
+          type: 'array',
+          items: {type: 'string'},
+          description: 'Sobrescritas temporárias de cota (ex.: ["Neon=Escassa", "Helium=Folgada"]).',
+        },
+        incluirRegraProjeto: {
+          type: 'boolean',
+          description: 'Se true, inclui também o bloco curto pronto para colar no AGENTS.md do projeto.',
+        },
+      },
+      required: ['plano'],
+    },
+  },
+  {
+    name: 'maestro_proxima_etapa',
+    description:
+      'Lê um PLANO_MAESTRO.md (texto ou caminho de arquivo) e devolve o rodapé curto de 2-3 linhas com o progresso atual, a próxima etapa desbloqueada e o modelo sugerido.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        caminho: {type: 'string', description: 'Caminho do arquivo PLANO_MAESTRO.md.'},
+        plano: {type: 'string', description: 'Conteúdo do PLANO_MAESTRO.md (se não passar caminho).'},
+      },
+    },
+  },
+  {
     name: 'maestro_recomendar',
     description:
-      'Analisa um pedido ou tarefa usando os benchmarks reais da base do Maestro (evidence.json) e recomenda o melhor modelo entre os acessos configurados pelo usuário.',
+      'Consulta pontual: analisa um pedido ou tarefa usando os benchmarks reais (evidence.json) e recomenda o melhor modelo entre os acessos configurados.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -46,6 +95,16 @@ const TOOLS = [
         sugerido: {
           type: 'string',
           description: 'Modelo sugerido pela IA planejadora para conferir com os placares (opcional).',
+        },
+        sem: {
+          type: 'array',
+          items: {type: 'string'},
+          description: 'Modelos para desconsiderar só nesta consulta (ex.: ["Opus"]).',
+        },
+        cotas: {
+          type: 'array',
+          items: {type: 'string'},
+          description: 'Ajustes temporários de cota só nesta consulta (ex.: ["Neon=Escassa"]).',
         },
       },
       required: ['pedido'],
@@ -86,11 +145,11 @@ const TOOLS = [
   {
     name: 'maestro_atualizar_acesso',
     description:
-      'Atualiza disponibilidade, cota ou nível de raciocínio de um modelo cadastrado do usuário (ex.: marcar Cota esgotada, Cota baixa ou Folgada).',
+      'Atualiza disponibilidade, cota ou nível de raciocínio de um modelo cadastrado do usuário (ex.: marcar Cota esgotada, Cota baixa, Escassa ou Folgada).',
     inputSchema: {
       type: 'object',
       properties: {
-        modelo: {type: 'string', description: 'ID ou nome do modelo (ex.: ag-neon, Gemini 4 Neon, Gemini Helium).'},
+        modelo: {type: 'string', description: 'ID ou nome do modelo (ex.: ag-neon, Gemini 4 Neon, Claude Opus 5.5).'},
         disponibilidade: {
           type: 'string',
           enum: ['Disponível', 'Cota baixa', 'Desconhecida', 'Cota esgotada', 'Sem acesso'],
@@ -128,6 +187,41 @@ function textResult(text, isError = false) {
 }
 
 function handleToolCall(name, args = {}) {
+  if (name === 'maestro_avaliar_plano') {
+    const profile = loadProfile();
+    const res = evaluatePlan({
+      rawPlan: args.plano || '',
+      models: profile.models,
+      experiences: profile.experiences,
+      exclude: Array.isArray(args.sem) ? args.sem : [],
+      quotas: Array.isArray(args.cotas) ? args.cotas : [],
+      planFile: args.salvarEm ? path.basename(args.salvarEm) : 'PLANO_MAESTRO.md',
+    });
+    if (res.error) return textResult(`Erro ao avaliar plano: ${res.error}`, true);
+    if (args.salvarEm) {
+      fs.mkdirSync(path.dirname(path.resolve(args.salvarEm)), {recursive: true});
+      fs.writeFileSync(args.salvarEm, res.planMarkdown, 'utf8');
+    }
+    const parts = [res.compactText];
+    if (args.salvarEm) parts.push(`SALVO EM: ${args.salvarEm}`);
+    if (args.incluirRegraProjeto) parts.push('', '--- REGRA PARA AGENTS.md ---', res.projectRule);
+    return textResult(parts.join('\n'));
+  }
+
+  if (name === 'maestro_proxima_etapa') {
+    let raw = String(args.plano || '');
+    if (!raw && args.caminho) {
+      try {
+        raw = fs.readFileSync(args.caminho, 'utf8');
+      } catch (err) {
+        return textResult(`Não foi possível ler "${args.caminho}": ${err.message}`, true);
+      }
+    }
+    const res = nextStepFromPlan(raw);
+    if (res.error) return textResult(`Erro ao ler plano: ${res.error}`, true);
+    return textResult(res.footerMarkdown);
+  }
+
   if (name === 'maestro_recomendar') {
     const profile = loadProfile();
     const res = advise({
@@ -139,6 +233,8 @@ function handleToolCall(name, args = {}) {
       surface: args.ondeRoda || 'repo',
       currentModel: args.modeloAtual || '',
       plannerAi: args.sugerido || '',
+      exclude: Array.isArray(args.sem) ? args.sem : [],
+      quotas: Array.isArray(args.cotas) ? args.cotas : [],
     });
     return textResult(res.compactText);
   }
@@ -217,7 +313,6 @@ function send(msg) {
 
 function handleMessage(msg) {
   const {id, method, params} = msg;
-  // Notificações não têm id e não devem receber resposta.
   if (id === undefined || id === null) return;
 
   try {

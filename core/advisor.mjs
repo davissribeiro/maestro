@@ -82,23 +82,56 @@ export function matchCurrentModel(modelName, variantName) {
   return {known: true, same: variantKey(raw).includes(targetKey), label: modelName};
 }
 
-function bestEffortLabel(rec) {
-  const leader = rec.leader;
-  if (!leader) return '';
-  const efforts = [];
-  for (const c of rec.cells || []) {
-    const row = c.ranked.find(r => r.key === leader.key);
-    if (row?.effort && !row.effort.startsWith('não')) efforts.push(row.effort);
+export const REASONING_LIMIT_NOTE =
+  'Nível de raciocínio (Low/Medium/High): não há dados de benchmark suficientes para recomendar um nível específico; os placares abaixo mostram o esforço que cada fonte mediu.';
+
+export function applyModelOverrides(models, {exclude = [], quotas = []} = {}) {
+  const list = (models || []).map(m => ({...m}));
+  const matches = (m, query) => {
+    const q = fold(query).trim();
+    if (!q) return false;
+    return fold(m.id) === q || fold(m.name) === q || fold(m.accessLabel) === q || fold(m.name).includes(q);
+  };
+
+  for (const item of exclude || []) {
+    for (const part of String(item ?? '').split(/[,;]+/).map(s => s.trim()).filter(Boolean)) {
+      for (const m of list) {
+        if (matches(m, part)) m.availability = 'Cota esgotada';
+      }
+    }
   }
-  if (!efforts.length) return leader.efforts?.[0] || '';
-  // Prefere o esforço que mais aparece nas células do líder.
-  const counts = new Map();
-  for (const e of efforts) counts.set(e, (counts.get(e) || 0) + 1);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+
+  const normQuota = q => {
+    const k = fold(q).trim();
+    if (k.startsWith('folgad')) return 'Folgada';
+    if (k.startsWith('escass')) return 'Escassa';
+    if (k.startsWith('norm')) return 'Normal';
+    return '';
+  };
+
+  for (const item of quotas || []) {
+    for (const part of String(item ?? '').split(/[,;]+/).map(s => s.trim()).filter(Boolean)) {
+      const idx = part.indexOf('=');
+      if (idx === -1) continue;
+      const target = part.slice(0, idx).trim();
+      const quota = normQuota(part.slice(idx + 1));
+      if (!quota) continue;
+      for (const m of list) {
+        if (matches(m, target)) m.quota = quota;
+      }
+    }
+  }
+
+  return list;
 }
 
-function formatEffortPt(effort) {
-  return ({low: 'baixo', medium: 'médio', high: 'alto', xhigh: 'muito alto', max: 'máximo', minimal: 'mínimo'})[effort] || effort;
+export function formatCellCompact(c) {
+  const ver = c.version && !/^n[ãa]o\b/i.test(c.version) && !c.name.includes(c.version) ? ' ' + c.version : '';
+  const top = c.ranked
+    .slice(0, 3)
+    .map(r => `${r.variant} ${r.score}${r.effort && !r.effort.startsWith('não') ? ` (${r.effort})` : ''}`)
+    .join(', ');
+  return `${c.name}${ver}: ${top}`;
 }
 
 export function advise({
@@ -110,8 +143,11 @@ export function advise({
   surface = 'repo',
   currentModel = '',
   plannerAi = '',
+  exclude = [],
+  quotas = [],
 }) {
   const ev = loadEvidence();
+  const effectiveModels = exclude.length || quotas.length ? applyModelOverrides(models, {exclude, quotas}) : models;
   const safeText = String(text ?? '').trim();
   const validCategory = CATEGORY_NAMES.includes(category) ? category : '';
   const validComplexity = COMPLEXITY[complexity] ? complexity : '';
@@ -126,20 +162,9 @@ export function advise({
     plannerAi: String(plannerAi ?? '').trim(),
   };
 
-  const rec = recommend({step, project: null, models, ev, experiences});
+  const rec = recommend({step, project: null, models: effectiveModels, ev, experiences});
   const leaderName = rec.leader?.variant || '';
-  const effort = bestEffortLabel(rec);
-  const effortPt = effort ? formatEffortPt(effort) : '';
   const current = leaderName ? matchCurrentModel(currentModel, leaderName) : {known: false, same: null, label: currentModel};
-
-  const formatCellCompact = c => {
-    const ver = c.version && !/^n[ãa]o\b/i.test(c.version) && !c.name.includes(c.version) ? ' ' + c.version : '';
-    const top = c.ranked
-      .slice(0, 3)
-      .map(r => `${r.variant} ${r.score}${r.effort && !r.effort.startsWith('não') ? ` (${r.effort})` : ''}`)
-      .join(', ');
-    return `${c.name}${ver}: ${top}`;
-  };
 
   const cellLines = (rec.cells || []).slice(0, 4).map(c => {
     const top = c.ranked.slice(0, 3).map(r => `${r.variant} (${r.score}${r.effort && !r.effort.startsWith('não') ? ', ' + r.effort : ''})`).join(' · ');
@@ -164,7 +189,7 @@ export function advise({
 
   const lines = [];
   if (leaderName) {
-    const modelTag = effortPt ? `**${leaderName}** (esforço medido: **${effortPt}**)` : `**${leaderName}**`;
+    const modelTag = `**${leaderName}**`;
     if (current.orchestrator) {
       lines.push(`**Maestro recomenda:** ${modelTag} — você está usando o **Orchestrator** (${current.label}), que já combina planejador + executor.`);
     } else if (current.same === true) {
@@ -206,11 +231,7 @@ export function advise({
       : current.same === false
         ? ` [atual: ${current.label}]`
         : '';
-  compact.push(
-    leaderName
-      ? `RECOMENDADO: ${leaderName}${effortPt ? ` (esforço medido: ${effortPt})` : ''}${headRight}`
-      : `RECOMENDADO: nenhum (${rec.headline})`
-  );
+  compact.push(leaderName ? `RECOMENDADO: ${leaderName}${headRight}` : `RECOMENDADO: nenhum (${rec.headline})`);
   compact.push(
     `CLASSE: ${rec.categories.map(c => c.name).join(' / ')} | ${COMPLEXITY[rec.complexity.level]} | ${STATUS_LABEL[rec.status] || rec.status}`
   );
@@ -222,13 +243,12 @@ export function advise({
 
   return {
     recommendedModel: leaderName,
-    recommendedEffort: effort,
-    recommendedEffortPt: effortPt,
     status: rec.status,
     statusLabel: STATUS_LABEL[rec.status] || rec.status,
     categories: rec.categories,
     complexity: rec.complexity,
     headline: rec.headline,
+    reason: reasonText,
     current,
     plannerOpinion: rec.plannerOpinion || null,
     cellsCount: (rec.cells || []).length,

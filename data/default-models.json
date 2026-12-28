@@ -61,7 +61,7 @@
     "tool": "antigravity",
     "tools": "arquivos, terminal, navegador, pesquisa na web",
     "availability": "Disponível",
-    "quota": "Normal",
+    "quota": "Escassa",
     "constraints": ""
   },
   {
@@ -74,7 +74,7 @@
     "tool": "antigravity",
     "tools": "arquivos, terminal, navegador, pesquisa na web",
     "availability": "Disponível",
-    "quota": "Normal",
+    "quota": "Escassa",
     "constraints": ""
   }
 ]

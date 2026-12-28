@@ -1,27 +1,50 @@
 ---
 name: maestro
 description: >-
-  Use esta skill quando o usuário quiser ativar, desativar ou configurar o conselho do Maestro,
-  perguntar qual modelo de IA do Antigravity usar para uma tarefa específica, atualizar cota ou
-  disponibilidade de um modelo, ou registrar a experiência de entrega de uma tarefa.
+  Use esta skill quando o usuário quiser planejar um projeto com o Maestro (definindo etapas e
+  batendo sugestões de modelos com os benchmarks reais), ver a próxima etapa do PLANO_MAESTRO.md,
+  pedir uma recomendação pontual de modelo, ativar/desativar o conselho local, atualizar cotas ou
+  registrar experiências de entrega.
 ---
 
-# Maestro — Conselheiro de Modelos por Benchmark
+# Maestro — Planejamento e Conselheiro de Modelos por Benchmark
 
 O Maestro ajuda o usuário a escolher qual modelo selecionar no menu do Antigravity usando a base real de benchmarks (`data/evidence.json`), sem custos extras de API.
 
+## Fluxo principal (Mensagem 1 — Planejamento de projeto)
+
+1. Leia toda a ideia do usuário e proponha as etapas concretas do projeto no formato Markdown:
+   ```markdown
+   # Nome do Projeto
+
+   ## Etapa 1: Título curto
+   - Objetivo: o que fazer nesta etapa
+   - Entrega verificável: como saber que terminou
+   - Depende de: nenhuma etapa
+   - Tipo de trabalho: (um dos tipos do catálogo, ex.: Programação e engenharia de software; Interfaces, design e web; Documentos, arquivos e trabalho de conhecimento; Dados e pesquisa; Revisão e escrita de texto)
+   - Dificuldade: Simples | Intermediária | Complexa
+   - Onde roda: Agente no repositório | Chat | Pesquisa na web | Arquivos ou documentos longos
+   - IA sugerida: (seu palpite entre os modelos disponíveis do usuário)
+   ```
+2. Chame **`maestro_avaliar_plano`** uma única vez com todo o plano (ou, em sessões remotas sem MCP, execute `node cli.mjs --plano <arquivo|-> --salvar PLANO_MAESTRO.md`). Se o usuário avisou que está sem algum modelo ou com cota diferente hoje, passe `sem` / `cotas` (ou `--sem` / `--cota`).
+3. Ao fechar o plano inicial com o usuário:
+   - Salve `PLANO_MAESTRO.md` na raiz do projeto.
+   - Adicione o bloco curto retornado por `incluirRegraProjeto: true` (ou `node cli.mjs --regra-projeto`) ao `AGENTS.md` da raiz do projeto, para que qualquer conversa futura (no PC ou na nuvem) marque as etapas concluídas e mostre o rodapé curto de 2 linhas com a próxima etapa e o modelo sugerido.
+4. Durante a execução das etapas, **não rode o Maestro em toda mensagem**. Só consulte novamente quando o plano mudar (reavaliação) ou se o usuário pedir uma consulta pontual.
+
 ## Ferramentas disponíveis (servidor MCP `maestro`)
 
-1. **`maestro_recomendar`**: recebe o `pedido` (e opcionalmente `categoria`, `dificuldade`, `ondeRoda`, `modeloAtual`) e retorna a recomendação baseada em confronto direto entre os modelos configurados.
-2. **`maestro_status`**: mostra se o conselho automático está ligado/desligado, se o modo pausa está ativo e a lista de modelos cadastrados.
-3. **`maestro_configurar_modo`**: liga ou desliga o conselho automático (`ativo`) e/ou o modo pausa (`modoPausa`), por conversa (`conversation`) ou para todas (`global`).
-4. **`maestro_atualizar_acesso`**: atualiza `disponibilidade` (`Disponível`, `Cota baixa`, `Desconhecida`, `Cota esgotada`, `Sem acesso`), `cota` (`Folgada`, `Normal`, `Escassa`) ou `raciocinio` (`low`, `medium`, `high`, `xhigh`) de um modelo.
-5. **`maestro_registrar_experiencia`**: registra se um modelo entregou bem (`Sim`, `Parcial`, `Não`) em uma tarefa, ajudando a desempatar recomendações futuras.
+1. **`maestro_avaliar_plano`**: avalia um plano inteiro de uma vez, confere os palpites da IA com os benchmarks, avisa sobre cota escassa usada demais e pode salvar `PLANO_MAESTRO.md`.
+2. **`maestro_proxima_etapa`**: lê `PLANO_MAESTRO.md` e devolve o rodapé curto de 2–3 linhas com o progresso atual e a próxima etapa desbloqueada.
+3. **`maestro_recomendar`**: consulta pontual para 1 tarefa (suporta `sem` e `cotas` temporários).
+4. **`maestro_status`**: mostra modo local ligado/desligado, modo pausa e lista de modelos/cotas cadastrados.
+5. **`maestro_configurar_modo`**: liga ou desliga o conselho automático local e/ou o modo pausa.
+6. **`maestro_atualizar_acesso`**: atualiza disponibilidade, cota (`Folgada`, `Normal`, `Escassa`) ou raciocínio de um modelo salvo localmente.
+7. **`maestro_registrar_experiencia`**: registra se um modelo entregou bem (`Sim`, `Parcial`, `Não`).
 
 ## Como responder ao usuário
 
-1. Use linguagem simples e direta em português.
-2. Destaque primeiro o **modelo recomendado** (e o nível de esforço, quando houver medição).
-3. Mostre **por que** ele foi recomendado usando os placares retornados pela ferramenta.
-4. Deixe claros os avisos importantes (ex.: modelos sem medição dentro do Antigravity não são "piores", só não foram medidos ali).
-5. Se o usuário quiser mudar o modelo, avise que ele precisa trocar no seletor de modelos do Antigravity.
+1. Use português simples e direto.
+2. Destaque primeiro o **modelo recomendado** (nunca recomende nível de raciocínio `Low`/`Medium`/`High` como se houvesse benchmark para isso — explique que o esforço entre parênteses nos placares é apenas o que cada fonte publicou).
+3. Mostre os placares reais e seja transparente sobre modelos sem medição dentro do Antigravity (como Claude Opus 5.5 e Sonnet 5.5 na base atual).
+4. Lembre que quem troca o modelo no seletor do Antigravity é o próprio usuário.

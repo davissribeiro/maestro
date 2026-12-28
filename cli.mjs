@@ -1,10 +1,23 @@
 #!/usr/bin/env node
-// CLI ultra-econômica do Maestro para uso rápido (inclusive por agentes na nuvem).
-// Uso:
-//   node cli.mjs "descrição da tarefa"
-//   node cli.mjs "arquitetar backend" --atual gemini-helium-high --dificuldade complex --sugerido "Claude Opus 5.5"
-//   node cli.mjs --json "descrição da tarefa"
+// CLI ultra-econômica do Maestro para uso na nuvem (Agentes Remotos) ou terminal local.
+//
+// Exemplos:
+//   1) Avaliar um plano inteiro (Etapa 1 / escopo):
+//      node cli.mjs --plano rascunho.md --salvar PLANO_MAESTRO.md
+//      cat rascunho.md | node cli.mjs --plano - --sem "Opus"
+//
+//   2) Ver ponto atual e próxima etapa de um PLANO_MAESTRO.md:
+//      node cli.mjs --proximo PLANO_MAESTRO.md
+//
+//   3) Imprimir a regra curta para o AGENTS.md do projeto:
+//      node cli.mjs --regra-projeto
+//
+//   4) Consulta pontual de uma tarefa:
+//      node cli.mjs "arquitetar o banco de dados" --atual gemini-helium-high --sem "Opus"
+import fs from 'node:fs';
+import path from 'node:path';
 import {advise} from './core/advisor.mjs';
+import {evaluatePlan, nextStepFromPlan, projectRuleSnippet} from './core/plan.mjs';
 import {loadProfile} from './core/store.mjs';
 
 function parseArgs(argv) {
@@ -15,6 +28,13 @@ function parseArgs(argv) {
     complexity: '',
     surface: 'repo',
     plannerAi: '',
+    exclude: [],
+    quotas: [],
+    planSource: '',
+    savePlanTo: '',
+    nextPlanPath: '',
+    projectRule: false,
+    planFileName: 'PLANO_MAESTRO.md',
     json: false,
     markdown: false,
     help: false,
@@ -33,30 +53,110 @@ function parseArgs(argv) {
     else if (a === '--dificuldade' || a === '--complexity') opts.complexity = take(i++, a);
     else if (a === '--onde' || a === '--surface') opts.surface = take(i++, a);
     else if (a === '--sugerido' || a === '--planner') opts.plannerAi = take(i++, a);
+    else if (a === '--sem' || a === '--exclude') opts.exclude.push(take(i++, a));
+    else if (a === '--cota' || a === '--quota') opts.quotas.push(take(i++, a));
+    else if (a === '--plano' || a === '--plan') opts.planSource = take(i++, a);
+    else if (a === '--salvar' || a === '--save') opts.savePlanTo = take(i++, a);
+    else if (a === '--proximo' || a === '--next') opts.nextPlanPath = take(i++, a);
+    else if (a === '--regra-projeto' || a === '--project-rule') opts.projectRule = true;
     else opts.text.push(a);
   }
   return {...opts, pedido: opts.text.join(' ').trim()};
 }
 
+function readInput(source) {
+  if (source === '-') return fs.readFileSync(0, 'utf8');
+  return fs.readFileSync(source, 'utf8');
+}
+
 function usage() {
   return [
-    'Uso: node cli.mjs "<descrição da tarefa>" [opções]',
+    'Maestro CLI — recomendação por benchmarks reais (econômico para nuvem e local)',
+    '',
+    'Uso:',
+    '  node cli.mjs --plano <arquivo.md|-> [opções]      Avalia um plano completo em 1 chamada',
+    '  node cli.mjs --proximo <PLANO_MAESTRO.md>         Mostra etapa atual e próxima etapa',
+    '  node cli.mjs --regra-projeto                      Imprime o bloco curto para AGENTS.md',
+    '  node cli.mjs "<descrição da tarefa>" [opções]     Consulta pontual de 1 tarefa',
+    '',
     'Opções:',
-    '  --atual <modelo>         Modelo selecionado atualmente (ex.: gemini-helium-high)',
-    '  --dificuldade <nivel>    simple | medium | complex',
-    '  --categoria "<nome>"     Tipo de trabalho exato do catálogo',
-    '  --onde <superficie>      repo (padrão) | chat | web | files',
-    '  --sugerido "<modelo>"    Opinião da IA planejadora para conferir com os placares',
-    '  --md                     Saída em Markdown',
+    '  --salvar <arquivo.md>    Salva o PLANO_MAESTRO.md gerado (usado com --plano)',
+    '  --sem "<modelo>"         Exclui modelo(s) só nesta consulta (ex.: --sem "Opus,Sonnet")',
+    '  --cota "<modelo=nivel>"  Ajusta cota só nesta consulta (ex.: --cota "Neon=Escassa")',
+    '  --atual <modelo>         Modelo selecionado atualmente (consulta pontual)',
+    '  --dificuldade <nivel>    simple | medium | complex (consulta pontual)',
+    '  --categoria "<nome>"     Tipo de trabalho exato do catálogo (consulta pontual)',
+    '  --onde <superficie>      repo (padrão) | chat | web | files (consulta pontual)',
+    '  --sugerido "<modelo>"    Palpite da IA para conferir com os placares (consulta pontual)',
+    '  --md                     Saída em Markdown completo',
     '  --json                   Saída em JSON enxuto',
   ].join('\n');
 }
 
 try {
   const opts = parseArgs(process.argv.slice(2));
-  if (opts.help || !opts.pedido) {
+  if (opts.help) {
     process.stdout.write(usage() + '\n');
-    process.exit(opts.help ? 0 : 1);
+    process.exit(0);
+  }
+
+  if (opts.projectRule) {
+    process.stdout.write(projectRuleSnippet(opts.pedido || opts.planFileName) + '\n');
+    process.exit(0);
+  }
+
+  if (opts.nextPlanPath) {
+    const raw = readInput(opts.nextPlanPath);
+    const res = nextStepFromPlan(raw);
+    if (res.error) {
+      process.stderr.write(`Erro: ${res.error}\n`);
+      process.exit(1);
+    }
+    process.stdout.write((opts.json ? JSON.stringify(res) : res.footerMarkdown) + '\n');
+    process.exit(0);
+  }
+
+  if (opts.planSource) {
+    const raw = readInput(opts.planSource);
+    const profile = loadProfile();
+    const res = evaluatePlan({
+      rawPlan: raw,
+      models: profile.models,
+      experiences: profile.experiences,
+      exclude: opts.exclude,
+      quotas: opts.quotas,
+      planFile: opts.savePlanTo ? path.basename(opts.savePlanTo) : 'PLANO_MAESTRO.md',
+    });
+    if (res.error) {
+      process.stderr.write(`Erro: ${res.error}\n`);
+      process.exit(1);
+    }
+    if (opts.savePlanTo) {
+      fs.mkdirSync(path.dirname(path.resolve(opts.savePlanTo)), {recursive: true});
+      fs.writeFileSync(opts.savePlanTo, res.planMarkdown, 'utf8');
+    }
+    if (opts.json) {
+      process.stdout.write(
+        JSON.stringify({
+          project: res.project,
+          steps: res.steps,
+          scarceWarnings: res.scarceWarnings,
+          warnings: res.warnings,
+          savedTo: opts.savePlanTo || null,
+        }) + '\n'
+      );
+    } else if (opts.markdown) {
+      process.stdout.write(res.planMarkdown);
+    } else {
+      const savedLine = opts.savePlanTo ? `\nSALVO EM: ${opts.savePlanTo}` : '';
+      process.stdout.write(res.compactText + savedLine + '\n');
+    }
+    process.exit(0);
+  }
+
+  if (!opts.pedido) {
+    process.stdout.write(usage() + '\n');
+    process.exit(1);
   }
 
   const profile = loadProfile();
@@ -69,12 +169,13 @@ try {
     surface: opts.surface,
     currentModel: opts.currentModel,
     plannerAi: opts.plannerAi,
+    exclude: opts.exclude,
+    quotas: opts.quotas,
   });
 
   if (opts.json) {
     const slim = {
       recommendedModel: res.recommendedModel,
-      recommendedEffort: res.recommendedEffortPt || res.recommendedEffort,
       status: res.statusLabel,
       categories: res.categories.map(c => c.name),
       complexity: res.complexity.level,

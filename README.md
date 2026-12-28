@@ -1,67 +1,87 @@
 # Maestro
 
-Protótipo de plugin **gratuito e local** para o **Google Antigravity** que analisa seus pedidos usando a base real de benchmarks (`data/evidence.json`) do projeto original [Orquestrador](https://github.com/davissribeiro/orquestrador) e recomenda qual modelo escolher no menu — **sem API paga e sem gastos extras**.
+Plugin **gratuito e local** (e também CLI ultra-econômica para sessões na nuvem) para o **Google Antigravity** que usa a base real de benchmarks (`data/evidence.json`) do projeto original [Orquestrador](https://github.com/davissribeiro/orquestrador) para recomendar qual modelo escolher em cada etapa — **sem API paga e sem gastos extras**.
 
 > O repositório antigo `orquestrador` continua intacto para uso em chats individuais (como o Copilot institucional).
 
 ---
 
-## O que o Maestro faz
+## Fluxo principal: Planejamento na Mensagem 1
 
-- **Conselho sob demanda (liga e desliga por conversa ou global):**
-  - Para ligar: escreva algo como *"a partir de agora todo pedido meu deve passar pelo conselho do Maestro"* (ou *"ativar o Maestro em todas as conversas"*).
-  - Para desligar: *"a partir de agora não quero mais conselho do Maestro"* (ou *"desativar o Maestro"*).
-- **Consulta pontual:** mesmo desligado, você pode perguntar *"Maestro, qual modelo uso para revisar esse texto?"* ou *"qual modelo é melhor para arquitetar esse sistema?"*.
-- **Modo pausa (opcional, para economizar cota):** diga *"ativar modo pausa do Maestro"*. Quando o modelo recomendado for diferente do atual, o Maestro para antes de a IA rodar para você trocar no menu. Para voltar a só avisar, diga *"desativar modo pausa do Maestro"*.
-- **Base real de benchmarks:** reaproveita o motor `core/recommend.js` e as 412 medições reais de `data/evidence.json` (11 fontes, 91 benchmarks, 58 variantes).
-- **Cotas e experiências:** você pode dizer *"marca a cota do Neon como escassa"*, *"meu Opus acabou"* ou *"registra que o Helium entregou bem essa tarefa"* — e o Maestro salva isso no seu computador para usar nas próximas recomendações.
+Em vez de gastar tokens ou te interromper em toda mensagem pequena, o uso mais forte do Maestro é **no planejamento do projeto**:
 
-## Modelos pré-configurados
+1. Você envia a ideia inteira do projeto na **Mensagem 1** (usando um modelo forte, como Neon) e pede para planejar com o Maestro.
+2. A IA organiza as etapas (objetivo, entrega, dependências, tipo de trabalho, dificuldade e palpite de modelo) e passa **o plano inteiro de uma vez** para o Maestro.
+3. O Maestro bate todas as etapas e os palpites da IA com as **412 medições reais** de `data/evidence.json` e suas cotas, gerando o **`PLANO_MAESTRO.md`** pronto no projeto.
+4. Uma regra curta (5 linhas) no `AGENTS.md` do projeto faz a IA marcar cada etapa concluída e encerrar a entrega com um rodapé simples:
+   > **Maestro:** Etapa 2 concluída (*Banco de dados e API*).
+   > **Próxima:** Etapa 3 (*Telas de registro*) — **Modelo sugerido:** Gemini Helium *(alternativas: Gemini 4 Neon)*.
+5. Você decide se troca o modelo no menu do Antigravity e manda *"Vamos fazer a Etapa 3"*.
 
-- **Gemini 4 Neon** (`medium`)
-- **Gemini 4 Carbon** (`medium`)
-- **Gemini Helium** (`high`)
-- **Gemini 4 Hydrogen** (`medium`)
-- **Claude Opus 5.5** (`medium`)
-- **Claude Sonnet 5.5** (`medium`)
+---
 
-*(Nota honesta da base atual: `Claude Opus 5.5` e `Claude Sonnet 5.5` têm medições gerais e no Claude Code, mas ainda não têm medição específica dentro do Antigravity. O Maestro avisa isso em vez de inventar nota.)*
+## Modelos e cotas pré-configurados (`data/default-models.json`)
 
-## Limitações conhecidas
+| Modelo | Cota padrão |
+|---|---|
+| **Gemini 4 Neon** | Normal |
+| **Gemini 4 Carbon** | Normal |
+| **Gemini Helium** | Normal |
+| **Gemini 4 Hydrogen** | Normal |
+| **Claude Opus 5.5** | **Escassa** |
+| **Claude Sonnet 5.5** | **Escassa** |
 
-- O plugin **não troca o seletor de modelos da conversa por você** — ele recomenda (e, no modo pausa, interrompe antes de gastar cota) para você trocar no menu.
-- A detecção automática de *tipo de tarefa* e *dificuldade* no aviso antes da resposta usa regras locais gratuitas (palavras-chave), sem chamar IA. Em pedidos muito vagos, ela pode sugerir uma dificuldade aproximada.
-- Quando você está usando o **Orchestrator** nativo do Antigravity, o Maestro avisa que o Orchestrator já combina um planejador forte com um executor rápido (normalmente o Gemini Helium).
+*(Os modelos marcados como **Escassa** ficam reservados para etapas complexas, evitando gastar limite pequeno em tarefas simples ou intermediárias.)*
 
-## Como instalar no seu computador (grátis)
+### Limitações honestas (sem inventar dados)
 
-Requisito: ter o **Node.js 20+** instalado (não precisa rodar `npm install` — zero dependências externas!).
+- **Nível de raciocínio (`Low` / `Medium` / `High` / `Extra`):** hoje **não há dados de benchmark suficientes** para recomendar qual nível de raciocínio usar dentro de cada modelo (apenas 1 placar mediu vários níveis do mesmo modelo). Por isso o Maestro recomenda **qual modelo usar**, e mostra o esforço medido apenas ao lado das notas dos placares, por transparência.
+- **Troca de modelo:** o plugin não troca o seletor do Antigravity sozinho — ele recomenda para você trocar no menu.
+- **Claude dentro do Antigravity:** na base atual, `Claude Opus 5.5` e `Claude Sonnet 5.5` têm medições gerais e no Claude Code, mas ainda não têm medição específica dentro do Antigravity. O Maestro avisa isso em vez de assumir que são piores.
+- **Cotas em tempo real:** o Antigravity não expõe a barra de cota restante para plugins. Quando alguma cota acabar no dia, basta avisar no chat (ou passar `--sem "Opus"` / `--cota "Neon=Escassa"`).
 
-1. Baixe ou clone este repositório na pasta global de plugins do Antigravity:
-   - Linux/macOS: `~/.gemini/config/plugins/maestro`
-   - Windows: `%USERPROFILE%\.gemini\config\plugins\maestro`
-   - *(Ou dentro de um único projeto, em `<seu-projeto>/.agents/plugins/maestro`.)*
-2. Reinicie o Antigravity (ou ative em **Plugins > Instalados**).
-3. Teste em uma conversa:
-   - *"A partir de agora todo pedido meu deve passar pelo conselho do Maestro"*
-   - *"Preciso arquitetar o banco de dados e a segurança desse aplicativo"*
-   - *"Qual o status do Maestro?"*
-
-## Onde ficam seus dados
-
-Os seus ajustes de cota, experiências e estado ligado/desligado ficam apenas no seu computador, em JSON:
-- Na pasta `PLUGIN_DATA` gerenciada pelo Antigravity (ou em `~/.maestro-antigravity` se rodar fora dele).
+---
 
 ## Uso econômico na nuvem (Agentes Remotos) ou terminal
 
-Em conversas na nuvem (onde o plugin local não carrega), basta anexar este repositório ao projeto e chamar o comando enxuto `cli.mjs`. Ele devolve em 5 a 7 linhas todas as informações que sustentam a decisão (modelo, esforço medido, tipo/dificuldade, motivo, alternativas, placares e avisos), gastando o mínimo de tokens:
+Em conversas na nuvem (onde plugins locais do seu PC não carregam), basta anexar este repositório ao projeto e usar `cli.mjs`:
 
 ```bash
-node cli.mjs "arquitetar o banco de dados e a segurança" --atual gemini-helium-high
-node cli.mjs "revisar textos da documentação" --dificuldade simple --sugerido "Gemini Helium"
+# 1. Avaliar um plano inteiro em 1 chamada e salvar PLANO_MAESTRO.md
+node cli.mjs --plano rascunho.md --salvar PLANO_MAESTRO.md
+
+#    (também aceita via stdin e filtros temporários de cota)
+cat rascunho.md | node cli.mjs --plano - --sem "Opus" --cota "Neon=Escassa"
+
+# 2. Ver ponto atual e próxima etapa de um plano salvo (rodapé de 2-3 linhas)
+node cli.mjs --proximo PLANO_MAESTRO.md
+
+# 3. Imprimir o bloco curto para colar no AGENTS.md do projeto
+node cli.mjs --regra-projeto
+
+# 4. Consulta pontual de uma tarefa isolada (5 a 7 linhas enxutas)
+node cli.mjs "arquitetar o banco de dados e a segurança" --atual gemini-helium-high --sem "Opus"
 ```
 
-Opções disponíveis: `--atual`, `--dificuldade` (`simple|medium|complex`), `--categoria`, `--onde` (`repo|chat|web|files`), `--sugerido`, `--md` e `--json`.
+---
+
+## Uso como plugin local no seu PC (opcional, grátis)
+
+Requisito: **Node.js 20+** instalado (zero dependências externas — não precisa rodar `npm install`).
+
+1. Baixe ou clone este repositório na pasta global de plugins do Antigravity:
+   - Windows: `%USERPROFILE%\.gemini\config\plugins\maestro`
+   - Linux/macOS: `~/.gemini/config/plugins/maestro`
+2. Reinicie o Antigravity (ou ative em **Plugins > Instalados**).
+3. Em conversas **Locais** no seu PC, você tem:
+   - Todas as ferramentas MCP (`maestro_avaliar_plano`, `maestro_proxima_etapa`, `maestro_recomendar`, `maestro_status`, `maestro_configurar_modo`, `maestro_atualizar_acesso`, `maestro_registrar_experiencia`).
+   - O hook automático opcional (`PreInvocation`) que você liga/desliga dizendo *"a partir de agora todo pedido meu deve passar pelo conselho do Maestro"* / *"não quero mais conselho do Maestro"* (e *"ativar modo pausa do Maestro"* se quiser pausar antes de gastar cota).
+
+### Onde ficam seus dados locais
+
+No modo local, seus ajustes de cota, experiências e estado ligado/desligado ficam em JSON no seu computador (`PLUGIN_DATA` gerenciado pelo Antigravity, ou `~/.maestro-antigravity`). Para mudanças fixas que valham também na nuvem, edite `data/default-models.json`.
+
+---
 
 ## Testes
 
@@ -69,15 +89,14 @@ Opções disponíveis: `--atual`, `--dificuldade` (`simple|medium|complex`), `--
 npm test
 ```
 
-*(Ou diretamente `node --test tests/maestro.test.mjs`.)*
-
 ## Estrutura do projeto
 
-- `cli.mjs` — consulta direta ultra-econômica (ideal para sessões na nuvem/terminal)
-- `plugin.json` — identificação do plugin no Antigravity
-- `hooks.json` + `hooks/pre-invocation.mjs` — roda antes da resposta no modo local (sem gastar cota)
-- `mcp_config.json` + `mcp/server.mjs` — ferramentas que a IA pode chamar para recomendar, ligar/desligar, atualizar cotas e registrar experiências
-- `rules/AGENTS.md` + `skills/maestro/SKILL.md` — instruções para a IA do Antigravity
-- `core/` — motor de recomendação reaproveitado do Orquestrador (`recommend.js`, `evidence.js`, `tools-list.js`) + `advisor.mjs` e `store.mjs`
-- `data/` — `evidence.json` (benchmarks reais) e `default-models.json` (seus 6 modelos do Antigravity)
-- `tests/maestro.test.mjs` — testes automatizados do CLI, do hook, do servidor MCP e da lógica
+- `cli.mjs` — CLI ultra-econômica (plano completo, próxima etapa, regra de projeto e consulta pontual)
+- `core/plan.mjs` — parser/validador de planos, avaliação em lote (`recommendPlan` + `scarceUse`), gerador de `PLANO_MAESTRO.md` e leitor de próxima etapa
+- `core/advisor.mjs` — motor de recomendação enxuta e filtros temporários (`--sem` / `--cota`)
+- `core/recommend.js`, `core/evidence.js`, `core/tools-list.js` — motor puro reaproveitado do Orquestrador
+- `core/store.mjs` — persistência local em JSON
+- `data/evidence.json` — base real de benchmarks (11 fontes, 91 benchmarks, 412 medições)
+- `data/default-models.json` — seus 6 modelos do Antigravity com cotas padrão
+- `plugin.json`, `hooks.json`, `hooks/pre-invocation.mjs`, `mcp_config.json`, `mcp/server.mjs`, `rules/AGENTS.md`, `skills/maestro/SKILL.md` — pacote completo do plugin local
+- `tests/maestro.test.mjs` — testes automatizados

@@ -101,10 +101,9 @@ async function main() {
 
   // Modo pausa: interrompe antes da chamada do modelo quando a recomendação divergir do modelo selecionado.
   if (mode.enabled && mode.pauseOnMismatch && intent.kind !== 'ask' && result.recommendedModel && result.current.same === false) {
-    const effort = result.recommendedEffortPt ? ` (esforço: ${result.recommendedEffortPt})` : '';
     const msg =
       `Maestro pausou esta resposta antes de gastar cota.\n\n` +
-      `Modelo recomendado: ${result.recommendedModel}${effort}\n` +
+      `Modelo recomendado: ${result.recommendedModel}\n` +
       `Modelo atual: ${result.current.label}\n` +
       `Motivo: ${result.headline}\n\n` +
       `Troque o modelo no menu acima e envie novamente, ou diga "desativar modo pausa do Maestro" / "não quero mais conselho do Maestro".`;

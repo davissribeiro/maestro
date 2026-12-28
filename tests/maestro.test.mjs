@@ -6,11 +6,43 @@ import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {advise, detectIntent, loadEvidence, matchCurrentModel} from '../core/advisor.mjs';
+import {evaluatePlan, nextStepFromPlan} from '../core/plan.mjs';
 import {loadDefaultModels} from '../core/store.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOOK = path.join(ROOT, 'hooks', 'pre-invocation.mjs');
 const MCP = path.join(ROOT, 'mcp', 'server.mjs');
+const CLI = path.join(ROOT, 'cli.mjs');
+
+const SAMPLE_PLAN = `# App Saúde
+
+## Etapa 1: Definir arquitetura e modelo de dados
+- Objetivo: Arquitetar a estrutura de dados, sincronização e segurança do app
+- Entrega verificável: Documento de arquitetura e esquema de dados aprovados
+- Depende de: nenhuma etapa
+- Tipo de trabalho: Programação e engenharia de software
+- Dificuldade: Complexa
+- Onde roda: Agente no repositório
+- IA sugerida: Gemini 4 Neon
+
+## Etapa 2: Criar estrutura inicial e banco local
+- Objetivo: Configurar o projeto, pastas e persistência inicial
+- Entrega verificável: Projeto rodando com testes básicos passando
+- Depende de: etapa 1
+- Tipo de trabalho: Programação e engenharia de software
+- Dificuldade: Simples
+- Onde roda: Agente no repositório
+- IA sugerida: Gemini Helium
+
+## Etapa 3: Construir telas de registro diário
+- Objetivo: Criar telas e layout responsivo para peso, sono, alimentação e exercício
+- Entrega verificável: Interface navegável em PC e celular
+- Depende de: etapa 2
+- Tipo de trabalho: Interfaces, design e web
+- Dificuldade: Intermediária
+- Onde roda: Agente no repositório
+- IA sugerida: Claude Sonnet 5.5
+`;
 
 function makeTempDir() {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'maestro-test-'));
@@ -33,20 +65,20 @@ function assertStrictPreInvocationSchema(out) {
   }
 }
 
-test('base de evidências e 6 modelos do Antigravity carregam corretamente', () => {
+test('base de evidências e 6 modelos do Antigravity com Opus e Sonnet escassos', () => {
   const ev = loadEvidence();
   const models = loadDefaultModels();
   assert.ok(ev.measurements.length >= 400);
   assert.equal(models.length, 6);
   assert.deepEqual(
-    models.map(m => m.name),
+    models.map(m => [m.name, m.quota]),
     [
-      'Gemini 4 Neon',
-      'Gemini 4 Carbon',
-      'Gemini Helium',
-      'Gemini 4 Hydrogen',
-      'Claude Opus 5.5',
-      'Claude Sonnet 5.5',
+      ['Gemini 4 Neon', 'Normal'],
+      ['Gemini 4 Carbon', 'Normal'],
+      ['Gemini Helium', 'Normal'],
+      ['Gemini 4 Hydrogen', 'Normal'],
+      ['Claude Opus 5.5', 'Escassa'],
+      ['Claude Sonnet 5.5', 'Escassa'],
     ]
   );
 });
@@ -61,18 +93,26 @@ test('detectIntent reconhece ligar, desligar, modo pausa e consulta pontual', ()
   assert.equal(detectIntent('corrigir bug no formulário de login').kind, 'none');
 });
 
-test('advise usa os benchmarks reais dentro do Antigravity', () => {
+test('advise usa benchmarks reais, não recomenda nível de raciocínio no título e respeita --sem', () => {
   const models = loadDefaultModels();
   const res = advise({
     text: 'Preciso arquitetar o motor principal e depurar um bug de segurança no código.',
     models,
     currentModel: 'gemini-helium-high',
   });
-  assert.ok(res.recommendedModel, 'Deve sugerir um modelo');
-  assert.ok(res.cellsCount >= 2, 'Deve comparar pelo menos 2 benchmarks reais do Antigravity');
+  assert.ok(res.recommendedModel);
+  assert.ok(res.cellsCount >= 2);
   assert.equal(res.complexity.level, 'complex');
-  assert.equal(res.current.same, res.recommendedModel === 'Gemini Helium');
-  assert.match(res.summaryMarkdown, /Placares comparados:/);
+  assert.doesNotMatch(res.compactText.split('\n')[0], /esforço/i);
+  assert.doesNotMatch(res.summaryMarkdown.split('\n')[0], /esforço/i);
+  assert.match(res.compactText, /PLACARES:/);
+
+  const withoutNeon = advise({
+    text: 'Preciso arquitetar o motor principal e depurar um bug de segurança no código.',
+    models,
+    exclude: ['Neon'],
+  });
+  assert.notEqual(withoutNeon.recommendedModel, 'Gemini 4 Neon');
 });
 
 test('matchCurrentModel reconhece Orchestrator sem falso alarme', () => {
@@ -81,37 +121,65 @@ test('matchCurrentModel reconhece Orchestrator sem falso alarme', () => {
   assert.equal(res.same, null);
 });
 
+test('evaluatePlan avalia plano completo, detecta ciclo e gera PLANO_MAESTRO.md + próxima etapa', () => {
+  const models = loadDefaultModels();
+  const res = evaluatePlan({rawPlan: SAMPLE_PLAN, models});
+  assert.equal(res.error, undefined);
+  assert.equal(res.project, 'App Saúde');
+  assert.equal(res.steps.length, 3);
+  assert.equal(res.steps[0].phase, 1);
+  assert.equal(res.steps[1].phase, 2);
+  assert.equal(res.steps[2].phase, 3);
+  assert.ok(res.steps.every(s => s.recommendedModel));
+  assert.match(res.compactText, /PLANO: App Saúde \(3 etapas\)/);
+  assert.match(res.compactText, /Nível de raciocínio/);
+  assert.match(res.planMarkdown, /# Plano Maestro: App Saúde/);
+  assert.match(res.planMarkdown, /## \[ \] Etapa 1:/);
+
+  // Simular Etapa 1 concluída no PLANO_MAESTRO.md e verificar próxima etapa
+  const afterStep1 = res.planMarkdown
+    .replace('## [ ] Etapa 1:', '## [x] Etapa 1:')
+    .replace('- Situação: Não iniciada', '- Situação: Concluída');
+  const next = nextStepFromPlan(afterStep1);
+  assert.equal(next.doneCount, 1);
+  assert.equal(next.totalCount, 3);
+  assert.equal(next.next.number, 2);
+  assert.ok(next.next.recommendedModel);
+  assert.match(next.footerMarkdown, /1\/3 concluídas/);
+  assert.match(next.footerMarkdown, /Próxima:\*\* Etapa 2/);
+
+  // Ciclo deve retornar erro
+  const cyclic = evaluatePlan({
+    rawPlan: `## Etapa 1: A\n- Depende de: etapa 2\n## Etapa 2: B\n- Depende de: etapa 1\n`,
+    models,
+  });
+  assert.match(cyclic.error, /circular/i);
+});
+
 test('hook PreInvocation: desligado -> ligar -> aconselhar -> pausa -> desligar', () => {
   const dir = makeTempDir();
   try {
-    // 1. Desligado por padrão
     const off = runHook({conversationId: 'c1', invocationNum: 0, lastUserInput: 'Preciso arquitetar o backend e banco de dados'}, dir);
     assert.deepEqual(off, {});
 
-    // 2. Ligar na conversa c1
     const on = runHook({conversationId: 'c1', invocationNum: 0, lastUserInput: 'A partir de agora todo pedido meu deve passar pelo conselho do Maestro'}, dir);
     assertStrictPreInvocationSchema(on);
     assert.match(on.injectSteps[0].systemMessage.metadata.user_markdown, /Maestro ativado/);
 
-    // 3. Pedido em c1 recebe cartão visual sem poluir o modelo
     const advice = runHook({conversationId: 'c1', invocationNum: 0, modelName: 'gemini-helium-high', lastUserInput: 'Quero arquitetar a segurança e refatorar o motor de cálculo'}, dir);
     assertStrictPreInvocationSchema(advice);
     assert.equal(advice.injectSteps[0].systemMessage.systemMessage, '');
     assert.match(advice.injectSteps[0].systemMessage.metadata.user_markdown, /Maestro/);
 
-    // 4. invocationNum != 0 não repete
     const mid = runHook({conversationId: 'c1', invocationNum: 2, modelName: 'gemini-helium-high', lastUserInput: 'Quero arquitetar a segurança e refatorar o motor de cálculo'}, dir);
     assert.deepEqual(mid, {});
 
-    // 5. Mensagem curta não incomoda
     const shortMsg = runHook({conversationId: 'c1', invocationNum: 0, modelName: 'gemini-helium-high', lastUserInput: 'ok'}, dir);
     assert.deepEqual(shortMsg, {});
 
-    // 6. Conversa c2 continua desligada (escopo por conversa)
     const c2 = runHook({conversationId: 'c2', invocationNum: 0, lastUserInput: 'Quero arquitetar a segurança e refatorar o motor de cálculo'}, dir);
     assert.deepEqual(c2, {});
 
-    // 7. Ativar modo pausa em c1 e verificar bloqueio antes de gastar cota quando divergir
     const pauseOn = runHook({conversationId: 'c1', invocationNum: 0, lastUserInput: 'Ativar modo pausa do Maestro'}, dir);
     assertStrictPreInvocationSchema(pauseOn);
 
@@ -120,7 +188,6 @@ test('hook PreInvocation: desligado -> ligar -> aconselhar -> pausa -> desligar'
     assert.equal(paused.terminationBehavior, 'terminate');
     assert.match(paused.injectSteps[0].errorMessage.userMessage, /pausou esta resposta/);
 
-    // 8. Desligar em c1
     const disable = runHook({conversationId: 'c1', invocationNum: 0, lastUserInput: 'A partir de agora não quero mais conselho do Maestro'}, dir);
     assertStrictPreInvocationSchema(disable);
     const afterOff = runHook({conversationId: 'c1', invocationNum: 0, lastUserInput: 'Quero arquitetar a segurança e refatorar o motor de cálculo'}, dir);
@@ -130,8 +197,9 @@ test('hook PreInvocation: desligado -> ligar -> aconselhar -> pausa -> desligar'
   }
 });
 
-test('servidor MCP stdio responde initialize, tools/list e todas as 5 ferramentas', () => {
+test('servidor MCP stdio responde initialize, tools/list (7 ferramentas) e ferramentas de plano', () => {
   const dir = makeTempDir();
+  const planPath = path.join(dir, 'PLANO_MAESTRO.md');
   try {
     const requests = [
       {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2024-11-05'}},
@@ -142,6 +210,21 @@ test('servidor MCP stdio responde initialize, tools/list e todas as 5 ferramenta
       {jsonrpc: '2.0', id: 5, method: 'tools/call', params: {name: 'maestro_atualizar_acesso', arguments: {modelo: 'ag-neon', cota: 'Escassa'}}},
       {jsonrpc: '2.0', id: 6, method: 'tools/call', params: {name: 'maestro_registrar_experiencia', arguments: {modelo: 'Gemini Helium', tarefa: 'ajuste de CSS', entregou: 'Sim'}}},
       {jsonrpc: '2.0', id: 7, method: 'tools/call', params: {name: 'maestro_recomendar', arguments: {pedido: 'documentar o README do projeto', modeloAtual: 'gemini-neon-medium'}}},
+      {
+        jsonrpc: '2.0',
+        id: 8,
+        method: 'tools/call',
+        params: {
+          name: 'maestro_avaliar_plano',
+          arguments: {plano: SAMPLE_PLAN, salvarEm: planPath, incluirRegraProjeto: true},
+        },
+      },
+      {
+        jsonrpc: '2.0',
+        id: 9,
+        method: 'tools/call',
+        params: {name: 'maestro_proxima_etapa', arguments: {caminho: planPath}},
+      },
     ];
     const res = spawnSync(process.execPath, [MCP], {
       input: requests.map(r => JSON.stringify(r)).join('\n') + '\n',
@@ -150,24 +233,28 @@ test('servidor MCP stdio responde initialize, tools/list e todas as 5 ferramenta
     });
     assert.equal(res.status, 0, res.stderr);
     const lines = res.stdout.trim().split('\n').map(l => JSON.parse(l));
-    assert.equal(lines.length, 7); // notificação não gera resposta
+    assert.equal(lines.length, 9);
     assert.equal(lines[0].result.serverInfo.name, 'maestro');
-    assert.equal(lines[1].result.tools.length, 5);
+    assert.equal(lines[1].result.tools.length, 7);
     assert.match(lines[2].result.content[0].text, /Status do Maestro/);
     assert.match(lines[3].result.content[0].text, /ligado/);
     assert.match(lines[4].result.content[0].text, /Escassa/);
     assert.match(lines[5].result.content[0].text, /Experiência registrada/);
     assert.match(lines[6].result.content[0].text, /RECOMENDADO:/);
+    assert.match(lines[7].result.content[0].text, /PLANO: App Saúde/);
+    assert.match(lines[7].result.content[0].text, /REGRA PARA AGENTS\.md/);
+    assert.ok(fs.existsSync(planPath));
+    assert.match(lines[8].result.content[0].text, /Próxima:\*\* Etapa 1/);
   } finally {
     fs.rmSync(dir, {recursive: true, force: true});
   }
 });
 
-test('cli.mjs devolve saída ultra-enxuta com todas as evidências e confere --sugerido', () => {
+test('cli.mjs cobre consulta pontual, --plano via stdin, --salvar, --proximo, --regra-projeto e --sem', () => {
   const dir = makeTempDir();
-  const CLI = path.join(ROOT, 'cli.mjs');
+  const saved = path.join(dir, 'PLANO_MAESTRO.md');
   try {
-    const res = spawnSync(
+    const single = spawnSync(
       process.execPath,
       [
         CLI,
@@ -176,26 +263,41 @@ test('cli.mjs devolve saída ultra-enxuta com todas as evidências e confere --s
         'gemini-helium-high',
         '--sugerido',
         'Gemini 4 Neon',
+        '--sem',
+        'Opus',
       ],
       {encoding: 'utf8', env: {...process.env, MAESTRO_DATA_DIR: dir}}
     );
-    assert.equal(res.status, 0, res.stderr);
-    const lines = res.stdout.trim().split('\n');
-    assert.ok(lines.length <= 8, `Esperava saída enxuta (<= 8 linhas), veio ${lines.length}`);
-    assert.match(res.stdout, /^RECOMENDADO:/m);
-    assert.match(res.stdout, /^CLASSE:/m);
-    assert.match(res.stdout, /^MOTIVO:/m);
-    assert.match(res.stdout, /^SUGERIDO \(Gemini 4 Neon\):/m);
-    assert.match(res.stdout, /^PLACARES:/m);
+    assert.equal(single.status, 0, single.stderr);
+    assert.match(single.stdout, /^RECOMENDADO:/m);
+    assert.doesNotMatch(single.stdout.split('\n')[0], /esforço/i);
+    assert.match(single.stdout, /^SUGERIDO \(Gemini 4 Neon\):/m);
 
-    const resJson = spawnSync(process.execPath, [CLI, '--json', 'organizar checklist do README'], {
+    const planRun = spawnSync(
+      process.execPath,
+      [CLI, '--plano', '-', '--salvar', saved, '--sem', 'Opus', '--cota', 'Neon=Escassa'],
+      {input: SAMPLE_PLAN, encoding: 'utf8', env: {...process.env, MAESTRO_DATA_DIR: dir}}
+    );
+    assert.equal(planRun.status, 0, planRun.stderr);
+    assert.match(planRun.stdout, /PLANO: App Saúde \(3 etapas\)/);
+    assert.match(planRun.stdout, /SALVO EM:/);
+    assert.ok(fs.existsSync(saved));
+
+    const nextRun = spawnSync(process.execPath, [CLI, '--proximo', saved], {
       encoding: 'utf8',
       env: {...process.env, MAESTRO_DATA_DIR: dir},
     });
-    assert.equal(resJson.status, 0, resJson.stderr);
-    const parsed = JSON.parse(resJson.stdout);
-    assert.ok(parsed.recommendedModel);
-    assert.ok(Array.isArray(parsed.cells));
+    assert.equal(nextRun.status, 0, nextRun.stderr);
+    assert.match(nextRun.stdout, /0\/3 etapas concluídas/);
+    assert.match(nextRun.stdout, /Próxima:\*\* Etapa 1/);
+
+    const ruleRun = spawnSync(process.execPath, [CLI, '--regra-projeto'], {
+      encoding: 'utf8',
+      env: {...process.env, MAESTRO_DATA_DIR: dir},
+    });
+    assert.equal(ruleRun.status, 0, ruleRun.stderr);
+    assert.match(ruleRun.stdout, /## Acompanhamento do Maestro/);
+    assert.match(ruleRun.stdout, /PLANO_MAESTRO\.md/);
   } finally {
     fs.rmSync(dir, {recursive: true, force: true});
   }
