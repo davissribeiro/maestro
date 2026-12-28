@@ -1,8 +1,10 @@
 // Hook PreInvocation do Maestro para Google Antigravity.
 // Roda localmente antes de a IA começar a responder (sem gastar cota de IA).
 // Contrato estrito protojson: somente chaves "injectSteps" e "terminationBehavior".
+import fs from 'node:fs';
+import path from 'node:path';
 import {advise, detectIntent} from '../core/advisor.mjs';
-import {getConversationMode, loadProfile, loadState, setMode} from '../core/store.mjs';
+import {getConversationMode, getDataDir, loadProfile, loadState, setMode} from '../core/store.mjs';
 
 function readStdin() {
   return new Promise(resolve => {
@@ -116,4 +118,13 @@ async function main() {
   return emit(noticeMarkdown(result.summaryMarkdown, ''));
 }
 
-main().catch(() => emit({}));
+main().catch(err => {
+  try {
+    const dir = getDataDir();
+    fs.mkdirSync(dir, {recursive: true});
+    fs.appendFileSync(path.join(dir, 'hook-error.log'), `[${new Date().toISOString()}] ${err?.stack || err}\n`);
+  } catch {
+    // ignore log failure
+  }
+  emit({});
+});

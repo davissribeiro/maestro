@@ -9,7 +9,8 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DEFAULT_MODELS_PATH = path.join(ROOT, 'data', 'default-models.json');
 
 export function getDataDir() {
-  const base = process.env.MAESTRO_DATA_DIR || process.env.PLUGIN_DATA || path.join(os.homedir(), '.maestro-antigravity');
+  const envPluginData = process.env.PLUGIN_DATA && !process.env.PLUGIN_DATA.includes('${PLUGIN_DATA}') ? process.env.PLUGIN_DATA : '';
+  const base = process.env.MAESTRO_DATA_DIR || envPluginData || path.join(os.homedir(), '.maestro-antigravity');
   return path.resolve(base);
 }
 
