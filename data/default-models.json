@@ -1,0 +1,80 @@
+[
+  {
+    "id": "ag-neon",
+    "name": "Gemini 4 Neon",
+    "platform": "Google Antigravity",
+    "plan": "Antigravity",
+    "accessLabel": "Gemini Neon",
+    "reasoning": "medium",
+    "tool": "antigravity",
+    "tools": "arquivos, terminal, navegador, pesquisa na web",
+    "availability": "Disponível",
+    "quota": "Normal",
+    "constraints": ""
+  },
+  {
+    "id": "ag-carbon",
+    "name": "Gemini 4 Carbon",
+    "platform": "Google Antigravity",
+    "plan": "Antigravity",
+    "accessLabel": "Gemini Carbon",
+    "reasoning": "medium",
+    "tool": "antigravity",
+    "tools": "arquivos, terminal, navegador, pesquisa na web",
+    "availability": "Disponível",
+    "quota": "Normal",
+    "constraints": ""
+  },
+  {
+    "id": "ag-helium",
+    "name": "Gemini Helium",
+    "platform": "Google Antigravity",
+    "plan": "Antigravity",
+    "accessLabel": "Gemini Helium",
+    "reasoning": "high",
+    "tool": "antigravity",
+    "tools": "arquivos, terminal, navegador, pesquisa na web",
+    "availability": "Disponível",
+    "quota": "Normal",
+    "constraints": ""
+  },
+  {
+    "id": "ag-hydrogen",
+    "name": "Gemini 4 Hydrogen",
+    "platform": "Google Antigravity",
+    "plan": "Antigravity",
+    "accessLabel": "Gemini Hydrogen",
+    "reasoning": "medium",
+    "tool": "antigravity",
+    "tools": "arquivos, terminal, navegador, pesquisa na web",
+    "availability": "Disponível",
+    "quota": "Normal",
+    "constraints": ""
+  },
+  {
+    "id": "ag-opus-55",
+    "name": "Claude Opus 5.5",
+    "platform": "Google Antigravity",
+    "plan": "Antigravity",
+    "accessLabel": "Claude Opus 5.5",
+    "reasoning": "medium",
+    "tool": "antigravity",
+    "tools": "arquivos, terminal, navegador, pesquisa na web",
+    "availability": "Disponível",
+    "quota": "Normal",
+    "constraints": ""
+  },
+  {
+    "id": "ag-sonnet-55",
+    "name": "Claude Sonnet 5.5",
+    "platform": "Google Antigravity",
+    "plan": "Antigravity",
+    "accessLabel": "Claude Sonnet 5.5",
+    "reasoning": "medium",
+    "tool": "antigravity",
+    "tools": "arquivos, terminal, navegador, pesquisa na web",
+    "availability": "Disponível",
+    "quota": "Normal",
+    "constraints": ""
+  }
+]

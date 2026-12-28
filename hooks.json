@@ -1,0 +1,11 @@
+{
+  "maestro-advisor": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./hooks/pre-invocation.mjs",
+        "timeout": 10
+      }
+    ]
+  }
+}

@@ -1,0 +1,205 @@
+// Camada do Maestro sobre o motor real de benchmarks (core/recommend.js + data/evidence.json).
+import fs from 'node:fs';
+import path from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {recommend, STATUS_LABEL, COMPLEXITY, CATEGORY_NAMES, SURFACES} from './recommend.js';
+import {variantKey} from './evidence.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const EVIDENCE_PATH = path.join(ROOT, 'data', 'evidence.json');
+
+let evidenceCache = null;
+
+export function loadEvidence() {
+  if (!evidenceCache) {
+    evidenceCache = JSON.parse(fs.readFileSync(EVIDENCE_PATH, 'utf8'));
+  }
+  return evidenceCache;
+}
+
+const fold = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+// Detecta comandos simples de ligar/desligar ou consulta pontual no texto do usuário (sem gastar cota de IA).
+export function detectIntent(rawText) {
+  const t = fold(rawText).replace(/\s+/g, ' ').trim();
+  if (!t) return {kind: 'none'};
+
+  const hasMaestro = /\bmaestro\b/.test(t);
+  if (!hasMaestro) return {kind: 'none'};
+
+  // Desligar modo automático
+  if (
+    /\b(nao quero mais|parar de usar|para de usar|desativ\w*|deslig\w*|sem (o )?conselho|chega de|remover|tirar)\b/.test(t) &&
+    !/\bmodo pausa\b/.test(t)
+  ) {
+    return {kind: 'disable', scope: /\b(todas as conversas|sempre|global)\b/.test(t) ? 'global' : 'conversation'};
+  }
+
+  // Modo pausa (interromper antes da IA responder quando divergir do recomendado)
+  if (/\bmodo pausa\b/.test(t) || /\bpausar antes\b/.test(t)) {
+    if (/\b(desativ\w*|deslig\w*|parar|nao quero|so avisar|apenas avisar)\b/.test(t)) {
+      return {kind: 'pause_off', scope: /\b(todas as conversas|global)\b/.test(t) ? 'global' : 'conversation'};
+    }
+    return {kind: 'pause_on', scope: /\b(todas as conversas|global)\b/.test(t) ? 'global' : 'conversation'};
+  }
+
+  // Ligar modo automático
+  if (
+    /\b(a partir de agora|todo pedido|todos os pedidos|toda mensagem|sempre pass\w*|sempre consult\w*|ativ\w*|lig\w*|habilit\w*|quero (o )?conselho)\b/.test(t) &&
+    /\b(maestro|conselho)\b/.test(t)
+  ) {
+    return {kind: 'enable', scope: /\b(todas as conversas|global)\b/.test(t) ? 'global' : 'conversation'};
+  }
+
+  // Consulta pontual explícita
+  if (/\b(qual (ia|modelo)|recomenda\w*|sugere\w*|avalia\w*|consult\w*|escolh\w*|devo usar)\b/.test(t)) {
+    return {kind: 'ask'};
+  }
+
+  return {kind: 'none'};
+}
+
+// Compara o nome informado pelo hook (modelName) com o nome de variante do catálogo.
+const MODEL_ALIASES = [
+  ['gemini4neon', /neon/],
+  ['gemini4carbon', /carbon/],
+  ['geminihelium', /helium/],
+  ['gemini4hydrogen', /hydrogen/],
+  ['claudeopus5.5', /opus[\s_-]*5[._-]*5|\bopus\b/],
+  ['claudesonnet5.5', /sonnet[\s_-]*5[._-]*5|\bsonnet\b/],
+];
+
+export function matchCurrentModel(modelName, variantName) {
+  const raw = fold(modelName).trim();
+  if (!raw || raw === 'auto' || raw === 'default') return {known: false, same: null, label: modelName || 'não informado'};
+  if (/orchestrator/.test(raw)) return {known: true, same: null, orchestrator: true, label: modelName};
+
+  const targetKey = variantKey(variantName);
+  const entry = MODEL_ALIASES.find(([k]) => k === targetKey);
+  if (entry) {
+    return {known: true, same: entry[1].test(raw), label: modelName};
+  }
+  return {known: true, same: variantKey(raw).includes(targetKey), label: modelName};
+}
+
+function bestEffortLabel(rec) {
+  const leader = rec.leader;
+  if (!leader) return '';
+  const efforts = [];
+  for (const c of rec.cells || []) {
+    const row = c.ranked.find(r => r.key === leader.key);
+    if (row?.effort && !row.effort.startsWith('não')) efforts.push(row.effort);
+  }
+  if (!efforts.length) return leader.efforts?.[0] || '';
+  // Prefere o esforço que mais aparece nas células do líder.
+  const counts = new Map();
+  for (const e of efforts) counts.set(e, (counts.get(e) || 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+}
+
+function formatEffortPt(effort) {
+  return ({low: 'baixo', medium: 'médio', high: 'alto', xhigh: 'muito alto', max: 'máximo', minimal: 'mínimo'})[effort] || effort;
+}
+
+export function advise({
+  text,
+  models,
+  experiences = [],
+  category = '',
+  complexity = '',
+  surface = 'repo',
+  currentModel = '',
+}) {
+  const ev = loadEvidence();
+  const safeText = String(text ?? '').trim();
+  const validCategory = CATEGORY_NAMES.includes(category) ? category : '';
+  const validComplexity = COMPLEXITY[complexity] ? complexity : '';
+  const validSurface = SURFACES[surface] ? surface : 'repo';
+
+  const step = {
+    title: safeText.slice(0, 120),
+    description: safeText,
+    taskCategory: validCategory,
+    complexity: validComplexity,
+    surface: validSurface,
+  };
+
+  const rec = recommend({step, project: null, models, ev, experiences});
+  const leaderName = rec.leader?.variant || '';
+  const effort = bestEffortLabel(rec);
+  const effortPt = effort ? formatEffortPt(effort) : '';
+  const current = leaderName ? matchCurrentModel(currentModel, leaderName) : {known: false, same: null, label: currentModel};
+
+  const cellLines = (rec.cells || []).slice(0, 4).map(c => {
+    const top = c.ranked.slice(0, 3).map(r => `${r.variant} (${r.score}${r.effort && !r.effort.startsWith('não') ? ', ' + r.effort : ''})`).join(' · ');
+    const ver = c.version && !/^n[ãa]o\b/i.test(c.version) && !c.name.includes(c.version) ? ' ' + c.version : '';
+    return `- **${c.name}**${ver}: ${top}`;
+  });
+
+  const extraWarnings = [];
+  if (rec.unmeasured?.length) {
+    extraWarnings.push(`Sem medição comparável aqui (não significa que seja ruim): ${rec.unmeasured.join(', ')}.`);
+  }
+  const notInAntigravity = (rec.skipped || []).filter(s => s.needsTool);
+  if (notInAntigravity.length) {
+    extraWarnings.push('Alguns placares de código não mediram todos os modelos dentro do Antigravity.');
+  }
+
+  const lines = [];
+  if (leaderName) {
+    const modelTag = effortPt ? `**${leaderName}** (esforço medido: **${effortPt}**)` : `**${leaderName}**`;
+    if (current.orchestrator) {
+      lines.push(`**Maestro recomenda:** ${modelTag} — você está usando o **Orchestrator** (${current.label}), que já combina planejador + executor.`);
+    } else if (current.same === true) {
+      lines.push(`**Maestro:** você já está com ${modelTag}.`);
+    } else if (current.same === false) {
+      lines.push(`**Maestro recomenda:** ${modelTag} *(atual: ${current.label})*`);
+    } else {
+      lines.push(`**Maestro recomenda:** ${modelTag}`);
+    }
+  } else {
+    lines.push(`**Maestro:** ${rec.headline}`);
+  }
+
+  lines.push(
+    `- Tipo lido: ${rec.categories.map(c => c.name).join(' / ')} · Dificuldade: **${COMPLEXITY[rec.complexity.level]}** · ${STATUS_LABEL[rec.status] || rec.status}`
+  );
+  if (rec.decidedWhy) {
+    lines.push(`- Motivo: ${rec.decidedWhy}`);
+  } else if (rec.fit?.reason) {
+    lines.push(`- Motivo: ${rec.fit.reason}${rec.strongest && !rec.fit.sameAsStrongest ? ` (mais forte: ${rec.strongest.variant})` : ''}`);
+  }
+  if (rec.alternatives?.length) {
+    lines.push(`- Alternativas: ${rec.alternatives.slice(0, 3).map(a => a.variant).join(', ')}`);
+  }
+  if (cellLines.length) {
+    lines.push('', '**Placares comparados:**', ...cellLines);
+  }
+  if (extraWarnings.length) {
+    lines.push('', ...extraWarnings.map(w => `> ${w}`));
+  }
+
+  return {
+    recommendedModel: leaderName,
+    recommendedEffort: effort,
+    recommendedEffortPt: effortPt,
+    status: rec.status,
+    statusLabel: STATUS_LABEL[rec.status] || rec.status,
+    categories: rec.categories,
+    complexity: rec.complexity,
+    headline: rec.headline,
+    current,
+    cellsCount: (rec.cells || []).length,
+    cells: (rec.cells || []).map(c => ({
+      name: c.name,
+      version: c.version,
+      source: c.source,
+      ranked: c.ranked.map(r => ({variant: r.variant, score: r.score, effort: r.effort})),
+    })),
+    strongest: rec.strongest?.variant || (rec.status !== 'divergente' ? leaderName : ''),
+    alternatives: (rec.alternatives || []).map(a => a.variant),
+    unmeasured: rec.unmeasured || [],
+    notes: [...(rec.notes || []), ...extraWarnings],
+    summaryMarkdown: lines.join('\n'),
+  };
+}

@@ -1,0 +1,13 @@
+{
+  "name": "maestro-antigravity-plugin",
+  "version": "0.1.0",
+  "description": "Protótipo de plugin para Google Antigravity que recomenda o melhor modelo por tarefa usando benchmarks reais (sem API paga).",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test tests/maestro.test.mjs"
+  }
+}
