@@ -22,7 +22,7 @@ Em vez de gastar tokens ou te interromper em toda mensagem pequena, o uso mais f
 
 Para manter tudo enxuto sem repetir um manual gigante em todo projeto, o Maestro injeta **apenas o que vale para o tipo de entrega**:
 
-- **Sempre:** **escopo estrito** (nunca editar outros projetos/repositórios — registrar pendência ou prompt pronto para o projeto certo) e compatibilidade com o **HubIA** (sem forçar APK ou site que não exista; referência em `hub-ia/INTEGRACAO_HUBIA.md`).
+- **Sempre:** **escopo estrito** (nunca editar outros projetos/repositórios — registrar pendência ou prompt pronto para o projeto certo), **entrega pronta** (após testar, já fazer commit, push e merge na `main` sem pedir confirmação) e compatibilidade com o **HubIA** (sem forçar APK ou site que não exista; referência em `hub-ia/INTEGRACAO_HUBIA.md`).
 - **`android`:** assinatura fixa desde a 1ª release (`ANDROID_KEYSTORE_*`, 1 keystore dedicada por app; entregar o `.jks` para backup fora da VM e não apagar antes da confirmação, sem `assembleDebug` em release, sem `.jks` no repo), `.gitignore`, `applicationId` fixo, `versionCode` crescente, tag semver limpa (`vX.Y.Z`), `android:exported="true"`, 1 único `.apk` universal e check de `SHA-256`.
 - **`web`:** URL `https://`, layout mobile-first, caminhos relativos (GitHub Pages) e contraste em claro/escuro.
 - **`dados`:** backup/exportação e importação em JSON + versionamento de schema (`schemaVersion`).

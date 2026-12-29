@@ -28,7 +28,7 @@ O Maestro ajuda o usuário a escolher qual modelo selecionar no menu do Antigrav
    - IA sugerida: (seu palpite entre os modelos disponíveis do usuário)
    ```
    Premissas automáticas por perfil:
-   - **Sempre:** escopo estrito (nunca alterar outros projetos/repositórios — gerar pendência ou prompt pronto para o projeto certo) e compatibilidade com o HubIA (sem criar APK/site falso só para preencher botão).
+   - **Sempre:** escopo estrito (nunca alterar outros projetos/repositórios — gerar pendência ou prompt pronto para o projeto certo), entrega pronta (após validar com testes, fazer commit, push e merge na `main` sem pedir confirmação) e compatibilidade com o HubIA (sem criar APK/site falso só para preencher botão).
    - **`android`:** incluir logo no início a configuração de assinatura fixa (`ANDROID_KEYSTORE_*`, 1 keystore dedicada por app; entregar o `.jks` ao usuário para backup fora da VM e não apagar antes da confirmação, sem `assembleDebug` em release, sem `.jks` no repo, tag semver limpa `vX.Y.Z`, 1 único `.apk` universal e check de `SHA-256`).
    - **`web`:** URL `https://`, layout mobile-first e caminhos relativos.
    - **`dados`:** backup/exportação e importação em JSON + versionamento de schema (`schemaVersion`).
