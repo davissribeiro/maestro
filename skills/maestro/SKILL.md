@@ -13,9 +13,10 @@ O Maestro ajuda o usuário a escolher qual modelo selecionar no menu do Antigrav
 
 ## Fluxo principal (Mensagem 1 — Planejamento de projeto)
 
-1. Leia toda a ideia do usuário e proponha as etapas concretas do projeto no formato Markdown:
+1. Leia toda a ideia do usuário, classifique o **perfil de entrega** (`android`, `web`, `dados`, `cli` — combináveis, ex.: `android,web,dados`) e proponha as etapas concretas no formato Markdown:
    ```markdown
    # Nome do Projeto
+   - Perfil: android, web, dados
 
    ## Etapa 1: Título curto
    - Objetivo: o que fazer nesta etapa
@@ -26,10 +27,16 @@ O Maestro ajuda o usuário a escolher qual modelo selecionar no menu do Antigrav
    - Onde roda: Agente no repositório | Chat | Pesquisa na web | Arquivos ou documentos longos
    - IA sugerida: (seu palpite entre os modelos disponíveis do usuário)
    ```
-2. Chame **`maestro_avaliar_plano`** uma única vez com todo o plano (ou, em sessões remotas sem MCP, execute `node cli.mjs --plano <arquivo|-> --salvar PLANO_MAESTRO.md`). Se o usuário avisou que está sem algum modelo ou com cota diferente hoje, passe `sem` / `cotas` (ou `--sem` / `--cota`).
+   Premissas automáticas por perfil:
+   - **Sempre:** escopo estrito (nunca alterar outros projetos/repositórios — gerar pendência ou prompt pronto para o projeto certo) e compatibilidade com o HubIA (sem criar APK/site falso só para preencher botão).
+   - **`android`:** incluir logo no início a configuração de assinatura fixa (`ANDROID_KEYSTORE_*`, 1 keystore dedicada por app com backup fora da VM, sem `assembleDebug` em release, sem `.jks` no repo, tag semver limpa `vX.Y.Z`, 1 único `.apk` universal e check de `SHA-256`).
+   - **`web`:** URL `https://`, layout mobile-first e caminhos relativos.
+   - **`dados`:** backup/exportação e importação em JSON + versionamento de schema (`schemaVersion`).
+   - **`cli` (sem web/android):** no HubIA, usar `githubRepo: ""`, `repoUrl` e `note` curta.
+2. Chame **`maestro_avaliar_plano`** uma única vez com todo o plano e `perfil` (ou, em sessões remotas sem MCP, execute `node cli.mjs --plano <arquivo|-> --perfil "<tipos>" --salvar PLANO_MAESTRO.md`). Se o usuário avisou que está sem algum modelo ou com cota diferente hoje, passe `sem` / `cotas` (ou `--sem` / `--cota`).
 3. Ao fechar o plano inicial com o usuário:
    - Salve `PLANO_MAESTRO.md` na raiz do projeto.
-   - Adicione o bloco curto retornado por `incluirRegraProjeto: true` (ou `node cli.mjs --regra-projeto`) ao `AGENTS.md` da raiz do projeto, para que qualquer conversa futura (no PC ou na nuvem) marque as etapas concluídas e mostre o rodapé curto de 2 linhas com a próxima etapa e o modelo sugerido.
+   - Adicione o bloco curto retornado por `incluirRegraProjeto: true` (ou `node cli.mjs --regra-projeto --perfil "<tipos>"`) ao `AGENTS.md` da raiz do projeto, para que qualquer conversa futura (no PC ou na nuvem) marque as etapas concluídas, siga as premissas do perfil e mostre o rodapé curto de 2 linhas com a próxima etapa e o modelo sugerido.
 4. Durante a execução das etapas, **não rode o Maestro em toda mensagem**. Só consulte novamente quando o plano mudar (reavaliação) ou se o usuário pedir uma consulta pontual.
 
 ## Ferramentas disponíveis (servidor MCP `maestro`)

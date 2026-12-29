@@ -30,6 +30,7 @@ function parseArgs(argv) {
     plannerAi: '',
     exclude: [],
     quotas: [],
+    profiles: [],
     planSource: '',
     savePlanTo: '',
     skipRule: false,
@@ -56,6 +57,7 @@ function parseArgs(argv) {
     else if (a === '--sugerido' || a === '--planner') opts.plannerAi = take(i++, a);
     else if (a === '--sem' || a === '--exclude') opts.exclude.push(take(i++, a));
     else if (a === '--cota' || a === '--quota') opts.quotas.push(take(i++, a));
+    else if (a === '--perfil' || a === '--profile') opts.profiles.push(take(i++, a));
     else if (a === '--plano' || a === '--plan') opts.planSource = take(i++, a);
     else if (a === '--salvar' || a === '--save') opts.savePlanTo = take(i++, a);
     else if (a === '--sem-regra' || a === '--no-rule') opts.skipRule = true;
@@ -78,11 +80,12 @@ function usage() {
     'Uso:',
     '  node cli.mjs --plano <arquivo.md|-> [opções]      Avalia um plano completo em 1 chamada',
     '  node cli.mjs --proximo <PLANO_MAESTRO.md>         Mostra etapa atual e próxima etapa',
-    '  node cli.mjs --regra-projeto                      Imprime o bloco curto para AGENTS.md',
+    '  node cli.mjs --regra-projeto [--perfil ...]       Imprime o bloco curto para AGENTS.md',
     '  node cli.mjs "<descrição da tarefa>" [opções]     Consulta pontual de 1 tarefa',
     '',
     'Opções:',
     '  --salvar <arquivo.md>    Salva PLANO_MAESTRO.md e já garante a regra em AGENTS.md',
+    '  --perfil "<tipos>"       Premissas iniciais: android, web, dados, cli (ex.: android,web,dados)',
     '  --sem-regra              Usado com --salvar para não tocar no AGENTS.md',
     '  --sem "<modelo>"         Exclui modelo(s) só nesta consulta (ex.: --sem "Opus,Sonnet")',
     '  --cota "<modelo=nivel>"  Ajusta cota só nesta consulta (ex.: --cota "Neon=Escassa")',
@@ -104,7 +107,7 @@ try {
   }
 
   if (opts.projectRule) {
-    process.stdout.write(projectRuleSnippet(opts.pedido || opts.planFileName) + '\n');
+    process.stdout.write(projectRuleSnippet(opts.pedido || opts.planFileName, opts.profiles) + '\n');
     process.exit(0);
   }
 
@@ -128,6 +131,7 @@ try {
       experiences: profile.experiences,
       exclude: opts.exclude,
       quotas: opts.quotas,
+      profiles: opts.profiles,
       planFile: opts.savePlanTo ? path.basename(opts.savePlanTo) : 'PLANO_MAESTRO.md',
     });
     if (res.error) {
@@ -138,14 +142,16 @@ try {
     if (opts.savePlanTo) {
       fs.mkdirSync(path.dirname(path.resolve(opts.savePlanTo)), {recursive: true});
       fs.writeFileSync(opts.savePlanTo, res.planMarkdown, 'utf8');
-      if (!opts.skipRule) ruleResult = ensureProjectRule(opts.savePlanTo);
+      if (!opts.skipRule) ruleResult = ensureProjectRule(opts.savePlanTo, res.profiles);
     }
     if (opts.json) {
       process.stdout.write(
         JSON.stringify({
           project: res.project,
+          profiles: res.profiles,
           steps: res.steps,
           scarceWarnings: res.scarceWarnings,
+          premiseWarnings: res.premiseWarnings,
           warnings: res.warnings,
           savedTo: opts.savePlanTo || null,
           projectRule: ruleResult,
