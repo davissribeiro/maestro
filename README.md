@@ -12,11 +12,21 @@ Em vez de gastar tokens ou te interromper em toda mensagem pequena, o uso mais f
 
 1. Você envia a ideia inteira do projeto na **Mensagem 1** (usando um modelo forte, como Neon) e só diz: **"Planeje esse projeto com o Maestro"**.
 2. A IA organiza as etapas (objetivo, entrega, dependências, tipo de trabalho, dificuldade e palpite de modelo) e passa **o plano inteiro de uma vez** para o Maestro.
-3. O próprio Maestro bate tudo com as **412 medições reais** de `data/evidence.json` e suas cotas, salva **`PLANO_MAESTRO.md`** no projeto **e já grava automaticamente** o bloco curto de acompanhamento no **`AGENTS.md`** do projeto (sem apagar regras que já existam).
+3. O próprio Maestro bate tudo com as **412 medições reais** de `data/evidence.json`, suas cotas e o **perfil de entrega** (`android`, `web`, `dados`, `cli`), salva **`PLANO_MAESTRO.md`** no projeto **e já grava automaticamente** os blocos curtos de acompanhamento e **premissas do projeto** no **`AGENTS.md`** (sem apagar regras que já existam).
 4. A partir daí, sempre que uma etapa terminar, a IA marca `[x]` no plano e fecha a resposta com um rodapé simples:
    > **Maestro:** Etapa 2 concluída (*Banco de dados e API*).
    > **Próxima:** Etapa 3 (*Telas de registro*) — **Modelo sugerido:** Gemini Helium *(alternativas: Gemini 4 Neon)*.
 5. Você decide se troca o modelo no menu do Antigravity e manda *"Vamos fazer a Etapa 3"*.
+
+### Premissas iniciais aplicadas por perfil (`--perfil`)
+
+Para manter tudo enxuto sem repetir um manual gigante em todo projeto, o Maestro injeta **apenas o que vale para o tipo de entrega**:
+
+- **Sempre:** **escopo estrito** (nunca editar outros projetos/repositórios — registrar pendência ou prompt pronto para o projeto certo) e compatibilidade com o **HubIA** (sem forçar APK ou site que não exista; referência em `hub-ia/INTEGRACAO_HUBIA.md`).
+- **`android`:** assinatura fixa desde a 1ª release (`ANDROID_KEYSTORE_*`, 1 keystore dedicada por app com backup fora da VM, sem `assembleDebug` em release, sem `.jks` no repo), `.gitignore`, `applicationId` fixo, `versionCode` crescente, tag semver limpa (`vX.Y.Z`), `android:exported="true"`, 1 único `.apk` universal e check de `SHA-256`.
+- **`web`:** URL `https://`, layout mobile-first, caminhos relativos (GitHub Pages) e contraste em claro/escuro.
+- **`dados`:** backup/exportação e importação em JSON + versionamento de schema (`schemaVersion`).
+- **`cli` (sem web/android):** no HubIA, `githubRepo: ""`, `repoUrl` e `note` curta.
 
 ---
 
@@ -47,17 +57,17 @@ Em vez de gastar tokens ou te interromper em toda mensagem pequena, o uso mais f
 Em conversas na nuvem (onde plugins locais do seu PC não carregam), basta anexar este repositório ao projeto e usar `cli.mjs`:
 
 ```bash
-# 1. Avaliar um plano inteiro em 1 chamada e salvar PLANO_MAESTRO.md
-node cli.mjs --plano rascunho.md --salvar PLANO_MAESTRO.md
+# 1. Avaliar um plano inteiro em 1 chamada (com perfil) e salvar PLANO_MAESTRO.md
+node cli.mjs --plano rascunho.md --perfil android,web,dados --salvar PLANO_MAESTRO.md
 
 #    (também aceita via stdin e filtros temporários de cota)
-cat rascunho.md | node cli.mjs --plano - --sem "Opus" --cota "Neon=Escassa"
+cat rascunho.md | node cli.mjs --plano - --perfil web --sem "Opus" --cota "Neon=Escassa"
 
 # 2. Ver ponto atual e próxima etapa de um plano salvo (rodapé de 2-3 linhas)
 node cli.mjs --proximo PLANO_MAESTRO.md
 
 # 3. Imprimir o bloco curto para colar no AGENTS.md do projeto
-node cli.mjs --regra-projeto
+node cli.mjs --regra-projeto --perfil android,web
 
 # 4. Consulta pontual de uma tarefa isolada (5 a 7 linhas enxutas)
 node cli.mjs "arquitetar o banco de dados e a segurança" --atual gemini-helium-high --sem "Opus"

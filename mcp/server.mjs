@@ -46,6 +46,10 @@ const TOOLS = [
           items: {type: 'string'},
           description: 'Sobrescritas temporárias de cota (ex.: ["Neon=Escassa", "Helium=Folgada"]).',
         },
+        perfil: {
+          type: 'string',
+          description: 'Perfis de entrega separados por vírgula para gerar premissas iniciais enxutas: android, web, dados, cli (ex.: "android,web,dados").',
+        },
         incluirRegraProjeto: {
           type: 'boolean',
           description: 'Se true, inclui também o bloco curto pronto para colar no AGENTS.md do projeto.',
@@ -195,6 +199,7 @@ function handleToolCall(name, args = {}) {
       experiences: profile.experiences,
       exclude: Array.isArray(args.sem) ? args.sem : [],
       quotas: Array.isArray(args.cotas) ? args.cotas : [],
+      profiles: args.perfil ? [args.perfil] : [],
       planFile: args.salvarEm ? path.basename(args.salvarEm) : 'PLANO_MAESTRO.md',
     });
     if (res.error) return textResult(`Erro ao avaliar plano: ${res.error}`, true);
@@ -202,7 +207,7 @@ function handleToolCall(name, args = {}) {
       fs.mkdirSync(path.dirname(path.resolve(args.salvarEm)), {recursive: true});
       fs.writeFileSync(args.salvarEm, res.planMarkdown, 'utf8');
     }
-    const ruleResult = args.salvarEm && args.aplicarRegraProjeto !== false ? ensureProjectRule(args.salvarEm) : null;
+    const ruleResult = args.salvarEm && args.aplicarRegraProjeto !== false ? ensureProjectRule(args.salvarEm, res.profiles) : null;
     const parts = [res.compactText];
     if (args.salvarEm) parts.push(`SALVO EM: ${args.salvarEm}`);
     if (ruleResult) parts.push(`REGRA AGENTS.md: ${ruleResult.path} (${ruleResult.status})`);

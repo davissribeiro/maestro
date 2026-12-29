@@ -100,18 +100,94 @@ export function scheduleSteps(steps) {
   return {ok: !errors.length, errors, order, phase: Object.fromEntries(phase), phases: phases.filter(Boolean)};
 }
 
+export const HUBIA_INTEGRATION_URL =
+  'https://raw.githubusercontent.com/davissribeiro/hub-ia/main/INTEGRACAO_HUBIA.md';
+
+export const PROFILE_LABELS = {
+  android: 'Android (APK)',
+  web: 'Web',
+  dados: 'Dados do usuário',
+  cli: 'CLI / Plugin / Script',
+};
+
+export function normalizeProfiles(input) {
+  const tokens = (Array.isArray(input) ? input : [input])
+    .flatMap(v => String(v ?? '').split(/[,;+/|]+|\s+e\s+/i))
+    .map(v => norm(v))
+    .filter(Boolean);
+  const found = new Set();
+  for (const t of tokens) {
+    if (/(android|apk|mobile|app)/.test(t)) found.add('android');
+    if (/(web|site|pwa|pages|frontend|front)/.test(t)) found.add('web');
+    if (/(dados|data|banco|db|local|storage|sqlite|backup|persist|sync)/.test(t)) found.add('dados');
+    if (/(cli|plugin|script|python|estudo|lib|bot)/.test(t)) found.add('cli');
+  }
+  // Ordem estável para saída determinística.
+  return ['android', 'web', 'dados', 'cli'].filter(p => found.has(p));
+}
+
+export function projectPremisesLines(profiles = []) {
+  const list = normalizeProfiles(profiles);
+  const has = p => list.includes(p);
+  const lines = [
+    '- **Escopo estrito:** altere apenas arquivos deste repositório/projeto. Se algo precisar mudar em outro projeto (ex.: `hub-ia`, outro app), não edite lá — registre a pendência ou entregue um prompt pronto para o usuário colar na conversa daquele projeto.',
+    '- **HubIA (se aplicável):** mantenha compatibilidade com o catálogo (`www/apps.json`), ícone `512×512` e resumo curto, **sem** criar APK ou site falso só para preencher botão. Referência técnica: `' + HUBIA_INTEGRATION_URL + '`.',
+  ];
+  if (has('android')) {
+    lines.push(
+      '- **Android (desde a 1ª release):** assinatura fixa via GitHub Actions Secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`) — 1 keystore dedicada por app (facilita eventual publicação/venda na Google Play), com backup fora da VM; nunca `assembleDebug` em release nem `.jks`/senha no repo. `.gitignore` com `*.apk`, `*.aab`, `*.jks`, `*.keystore`; `applicationId` fixo; `versionCode` crescente; `versionName` = tag semver limpa (`vX.Y.Z`, sem `-buildN`); `android:exported="true"` com `MAIN/LAUNCHER`; 1 único `.apk` universal assinado por Release pública; conferir `SHA-256` com `keytool -printcert -jarfile`.'
+    );
+  }
+  if (has('web')) {
+    lines.push(
+      '- **Web (mobile-first):** URL pública `https://`, layout responsivo para celular (~360–412px), caminhos relativos (compatível com subcaminho do GitHub Pages) e contraste legível em tema claro/escuro.'
+    );
+  }
+  if (has('dados')) {
+    lines.push(
+      '- **Dados do usuário:** prever backup/exportação e importação em JSON e versionamento de schema (`schemaVersion` / migração) desde cedo; avisar antes de qualquer mudança que exija desinstalar app antigo.'
+    );
+  }
+  if (has('cli') && !has('android') && !has('web')) {
+    lines.push(
+      '- **CLI / Plugin / Script:** sem APK/site forçado; no HubIA usar `githubRepo: ""`, `repoUrl` do repositório e `note` curta de instalação/uso.'
+    );
+  }
+  return lines;
+}
+
+function premisesWarnings(profiles, steps) {
+  const list = normalizeProfiles(profiles);
+  if (!list.length) return [];
+  const hay = norm(steps.map(s => `${s.title} ${s.description} ${s.deliverable}`).join(' '));
+  const warnings = [];
+  if (list.includes('android') && !/(keystore|assinatura|signing|android_keystore)/.test(hay)) {
+    warnings.push('Perfil Android sem etapa explícita de assinatura fixa (ANDROID_KEYSTORE_*) antes da 1ª release.');
+  }
+  if (list.includes('dados') && !/(backup|exporta|importa|schema|migrac)/.test(hay)) {
+    warnings.push('Perfil com dados do usuário sem etapa explícita de backup/exportação JSON ou versionamento de schema.');
+  }
+  if ((list.includes('android') || list.includes('web')) && !/(hubia|hub-ia|apps\.json)/.test(hay)) {
+    warnings.push('Nenhuma etapa prevê cadastro/atualização no HubIA (lembre de planejar se o projeto for publicado lá).');
+  }
+  return warnings;
+}
+
 // Lê um plano em Markdown (tanto o formato de entrada da Etapa 1 quanto um PLANO_MAESTRO.md já salvo).
 export function parsePlanText(raw) {
   const text = String(raw ?? '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').trim();
   if (!text) return {error: 'Plano vazio.'};
 
-  // Aceita também JSON ({projeto?, etapas: [...]}) para chamadas estruturadas.
+  // Aceita também JSON ({projeto?, perfil?, etapas: [...]}) para chamadas estruturadas.
   if (text.startsWith('{') || text.startsWith('[')) {
     try {
       const parsed = JSON.parse(text);
       const list = Array.isArray(parsed) ? parsed : parsed.etapas || parsed.steps || [];
       if (!Array.isArray(list) || !list.length) return {error: 'JSON sem etapas.'};
       const name = String(parsed.projeto || parsed.project || parsed.name || 'Projeto').trim();
+      const profiles = Array.isArray(parsed)
+        ? []
+        : normalizeProfiles(parsed.perfil ?? parsed.perfis ?? parsed.profile ?? parsed.profiles ?? '');
       const rawSteps = list.map((item, idx) => ({
         number: Number(item.numero ?? item.number ?? idx + 1),
         title: String(item.titulo ?? item.title ?? `Etapa ${idx + 1}`).trim(),
@@ -129,7 +205,7 @@ export function parsePlanText(raw) {
         alternativesText: String(item.alternativas ?? '').trim(),
         planStep: item.escopo || item.planStep ? 'sim' : '',
       }));
-      return normalizeParsedSteps(name, rawSteps);
+      return normalizeParsedSteps(name, rawSteps, profiles);
     } catch (err) {
       return {error: `JSON inválido: ${err.message}`};
     }
@@ -137,6 +213,7 @@ export function parsePlanText(raw) {
 
   const lines = text.split('\n');
   let name = 'Projeto';
+  let profiles = [];
   const rawSteps = [];
   let cur = null;
 
@@ -170,7 +247,16 @@ export function parsePlanText(raw) {
       rawSteps.push(cur);
       continue;
     }
-    if (!cur) continue;
+    if (!cur) {
+      const kvTop = line.match(fieldRe);
+      if (kvTop) {
+        const key = norm(kvTop[1]);
+        if (key === 'perfil' || key === 'perfis' || key === 'tipo de entrega' || key === 'entrega do projeto') {
+          profiles = normalizeProfiles([...profiles, kvTop[2].trim()]);
+        }
+      }
+      continue;
+    }
 
     // Checkbox solto dentro da etapa: "- [x] Concluída" ou "- [ ] Não iniciada"
     const cb = line.match(/^\s*[-*]\s*\[([ xX])\]\s*(.*)$/);
@@ -200,10 +286,10 @@ export function parsePlanText(raw) {
     return {error: 'Não encontrei etapas. Use títulos no formato "## Etapa 1: Título".'};
   }
 
-  return normalizeParsedSteps(name, rawSteps);
+  return normalizeParsedSteps(name, rawSteps, profiles);
 }
 
-function normalizeParsedSteps(name, rawSteps) {
+function normalizeParsedSteps(name, rawSteps, profiles = []) {
   const warnings = [];
   const byNumber = new Map();
   rawSteps.forEach((s, i) => {
@@ -248,10 +334,14 @@ function normalizeParsedSteps(name, rawSteps) {
 
   const sc = scheduleSteps(steps);
   if (!sc.ok) return {error: sc.errors[0], warnings};
-  return {name, steps, schedule: sc, warnings};
+  return {name, profiles: normalizeProfiles(profiles), steps, schedule: sc, warnings};
 }
 
-export function projectRuleSnippet(planFile = 'PLANO_MAESTRO.md') {
+export function projectRuleSnippet(planFile = 'PLANO_MAESTRO.md', profiles = []) {
+  const list = normalizeProfiles(profiles);
+  const profileLine = list.length
+    ? `- Perfil: ${list.map(p => PROFILE_LABELS[p] || p).join(', ')}.`
+    : null;
   return [
     '## Acompanhamento do Maestro',
     `- O plano deste projeto e as recomendações de modelo estão em \`${planFile}\`.`,
@@ -260,15 +350,19 @@ export function projectRuleSnippet(planFile = 'PLANO_MAESTRO.md') {
     '  > **Maestro:** Etapa X concluída (*título*).',
     '  > **Próxima:** Etapa Y (*título*) — **Modelo sugerido:** <modelo de `' + planFile + '`> *(alternativas: ...)*.',
     '- Lembre que quem troca o modelo no menu do Antigravity é o usuário. Não rode o `cli.mjs` de novo em mensagens comuns; consulte novamente apenas se o plano mudar ou se o usuário pedir.',
+    '',
+    '## Premissas do projeto',
+    ...(profileLine ? [profileLine] : []),
+    ...projectPremisesLines(list),
   ].join('\n');
 }
 
-// Garante que o AGENTS.md na mesma pasta do PLANO_MAESTRO.md tenha o bloco curto de acompanhamento, sem duplicar nem apagar regras existentes.
-export function ensureProjectRule(planFilePath) {
+// Garante que o AGENTS.md na mesma pasta do PLANO_MAESTRO.md tenha o bloco curto de acompanhamento e premissas, sem duplicar nem apagar regras existentes.
+export function ensureProjectRule(planFilePath, profiles = []) {
   const absPlan = path.resolve(planFilePath);
   const dir = path.dirname(absPlan);
   const agentsPath = path.join(dir, 'AGENTS.md');
-  const snippet = projectRuleSnippet(path.basename(absPlan));
+  const snippet = projectRuleSnippet(path.basename(absPlan), profiles);
 
   fs.mkdirSync(dir, {recursive: true});
   if (fs.existsSync(agentsPath)) {
@@ -291,6 +385,7 @@ export function evaluatePlan({
   experiences = [],
   exclude = [],
   quotas = [],
+  profiles = [],
   planFile = 'PLANO_MAESTRO.md',
 }) {
   const parsed = parsePlanText(rawPlan);
@@ -307,6 +402,8 @@ export function evaluatePlan({
     order: parsed.schedule.order,
     experiences,
   });
+  const effectiveProfiles = normalizeProfiles([...(parsed.profiles || []), ...(Array.isArray(profiles) ? profiles : [profiles])]);
+  const premiseAlerts = premisesWarnings(effectiveProfiles, parsed.steps);
   const scarceWarnings = scarceUse(rows);
   const byId = new Map(parsed.steps.map(s => [s.id, s]));
 
@@ -353,6 +450,9 @@ export function evaluatePlan({
 
   // 1. Saída ultra-enxuta para a IA na nuvem ler gastando o mínimo de tokens
   const compactLines = [`PLANO: ${parsed.name} (${evaluated.length} etapas)`];
+  if (effectiveProfiles.length) {
+    compactLines.push(`PERFIL: ${effectiveProfiles.map(p => PROFILE_LABELS[p] || p).join(', ')}`);
+  }
   if (exclude.length) compactLines.push(`SEM: ${exclude.join(', ')}`);
   if (quotas.length) compactLines.push(`COTAS AJUSTADAS: ${quotas.join(', ')}`);
   for (const s of evaluated) {
@@ -365,6 +465,7 @@ export function evaluatePlan({
     if (s.cells.length) compactLines.push(`   Placares: ${s.cells.join(' | ')}`);
   }
   if (scarceWarnings.length) compactLines.push(`ALERTA COTA: ${scarceWarnings.join(' ')}`);
+  if (premiseAlerts.length) compactLines.push(`AVISO PREMISSAS: ${premiseAlerts.join(' ')}`);
   if (parsed.warnings.length) compactLines.push(`AVISOS PLANO: ${parsed.warnings.join(' ')}`);
   compactLines.push(`NOTA: ${REASONING_LIMIT_NOTE}`);
 
@@ -373,6 +474,16 @@ export function evaluatePlan({
     `# Plano Maestro: ${parsed.name}`,
     '',
     `> Gerado com base nos benchmarks reais do Maestro. ${REASONING_LIMIT_NOTE}`,
+    ...(effectiveProfiles.length
+      ? ['', `- Perfil: ${effectiveProfiles.map(p => PROFILE_LABELS[p] || p).join(', ')}`]
+      : []),
+    '',
+    '## Premissas iniciais',
+    '',
+    ...projectPremisesLines(effectiveProfiles),
+    ...(premiseAlerts.length
+      ? ['', ...premiseAlerts.map(w => `> **Atenção de premissa:** ${w}`)]
+      : []),
     '',
     '## Resumo das etapas',
     '',
@@ -412,12 +523,14 @@ export function evaluatePlan({
 
   return {
     project: parsed.name,
+    profiles: effectiveProfiles,
     steps: evaluated,
     scarceWarnings,
+    premiseWarnings: premiseAlerts,
     warnings: parsed.warnings,
     compactText: compactLines.join('\n'),
     planMarkdown: mdLines.filter(l => l !== null && l !== undefined).join('\n') + '\n',
-    projectRule: projectRuleSnippet(planFile),
+    projectRule: projectRuleSnippet(planFile, effectiveProfiles),
   };
 }
 

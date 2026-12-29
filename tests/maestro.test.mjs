@@ -312,8 +312,83 @@ test('cli.mjs cobre consulta pontual, --plano via stdin, --salvar, --proximo, --
     });
     assert.equal(ruleRun.status, 0, ruleRun.stderr);
     assert.match(ruleRun.stdout, /## Acompanhamento do Maestro/);
+    assert.match(ruleRun.stdout, /## Premissas do projeto/);
+    assert.match(ruleRun.stdout, /Escopo estrito/);
     assert.match(ruleRun.stdout, /PLANO_MAESTRO\.md/);
   } finally {
     fs.rmSync(dir, {recursive: true, force: true});
   }
 });
+
+test('perfis e premissas iniciais funcionam via cabeçalho Markdown, CLI --perfil e MCP perfil', () => {
+  const dir = makeTempDir();
+  const saved = path.join(dir, 'PLANO_MAESTRO.md');
+  try {
+    const models = loadDefaultModels();
+    const mdWithProfile = `# App Android Teste\n- Perfil: android, web, dados\n\n## Etapa 1: Arquitetura inicial\n- Objetivo: Definir telas e estrutura base\n- Depende de: nenhuma etapa\n- Tipo de trabalho: Programação e engenharia de software\n- Dificuldade: Intermediária\n- Onde roda: Agente no repositório\n`;
+    const ev = evaluatePlan({rawPlan: mdWithProfile, models});
+    assert.deepEqual(ev.profiles, ['android', 'web', 'dados']);
+    assert.match(ev.compactText, /PERFIL: Android \(APK\), Web, Dados do usuário/);
+    assert.match(ev.compactText, /AVISO PREMISSAS:/);
+    assert.ok(ev.premiseWarnings.some(w => /assinatura fixa/i.test(w)));
+    assert.ok(ev.premiseWarnings.some(w => /backup\/exportação/i.test(w)));
+    assert.ok(ev.premiseWarnings.some(w => /HubIA/i.test(w)));
+    assert.match(ev.planMarkdown, /## Premissas iniciais/);
+    assert.match(ev.projectRule, /Escopo estrito/);
+    assert.match(ev.projectRule, /ANDROID_KEYSTORE_BASE64/);
+    assert.match(ev.projectRule, /mobile-first/i);
+    assert.match(ev.projectRule, /schemaVersion/);
+
+    // Perfil CLI não deve poluir com regras de Android/Web
+    const cliRule = spawnSync(process.execPath, [CLI, '--regra-projeto', '--perfil', 'cli'], {
+      encoding: 'utf8',
+      env: {...process.env, MAESTRO_DATA_DIR: dir},
+    });
+    assert.equal(cliRule.status, 0, cliRule.stderr);
+    assert.match(cliRule.stdout, /Escopo estrito/);
+    assert.match(cliRule.stdout, /githubRepo: ""/);
+    assert.doesNotMatch(cliRule.stdout, /ANDROID_KEYSTORE_BASE64/);
+
+    // CLI --plano --perfil --salvar grava premissas no PLANO_MAESTRO.md e no AGENTS.md
+    const cliSave = spawnSync(
+      process.execPath,
+      [CLI, '--plano', '-', '--perfil', 'android,dados', '--salvar', saved],
+      {input: SAMPLE_PLAN, encoding: 'utf8', env: {...process.env, MAESTRO_DATA_DIR: dir}}
+    );
+    assert.equal(cliSave.status, 0, cliSave.stderr);
+    assert.match(cliSave.stdout, /PERFIL: Android \(APK\), Dados do usuário/);
+    assert.match(fs.readFileSync(saved, 'utf8'), /ANDROID_KEYSTORE_BASE64/);
+    const agentsText = fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8');
+    assert.match(agentsText, /## Premissas do projeto/);
+    assert.match(agentsText, /Escopo estrito/);
+    assert.match(agentsText, /ANDROID_KEYSTORE_BASE64/);
+    assert.match(agentsText, /schemaVersion/);
+
+    // MCP maestro_avaliar_plano aceita perfil
+    const mcpReq = [
+      {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2024-11-05'}},
+      {jsonrpc: '2.0', method: 'notifications/initialized'},
+      {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/call',
+        params: {
+          name: 'maestro_avaliar_plano',
+          arguments: {plano: SAMPLE_PLAN, perfil: 'android,web', incluirRegraProjeto: true},
+        },
+      },
+    ];
+    const mcpRes = spawnSync(process.execPath, [MCP], {
+      input: mcpReq.map(r => JSON.stringify(r)).join('\n') + '\n',
+      encoding: 'utf8',
+      env: {...process.env, MAESTRO_DATA_DIR: dir},
+    });
+    assert.equal(mcpRes.status, 0, mcpRes.stderr);
+    const mcpLines = mcpRes.stdout.trim().split('\n').map(l => JSON.parse(l));
+    assert.match(mcpLines[1].result.content[0].text, /PERFIL: Android \(APK\), Web/);
+    assert.match(mcpLines[1].result.content[0].text, /ANDROID_KEYSTORE_BASE64/);
+  } finally {
+    fs.rmSync(dir, {recursive: true, force: true});
+  }
+});
+
