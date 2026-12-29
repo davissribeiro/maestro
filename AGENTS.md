@@ -10,6 +10,7 @@ Quando o usuário mencionar o **Maestro** para planejar um projeto (ex.: *"plane
    - O próprio comando já grava o `PLANO_MAESTRO.md` (com as premissas iniciais) **e** adiciona automaticamente os blocos curtos `## Acompanhamento do Maestro` e `## Premissas do projeto` no `AGENTS.md` da pasta do projeto (sem apagar regras existentes).
    - Se o usuário disser que está sem algum modelo ou com cota diferente hoje, passe `--sem "<modelo>"` / `--cota "<modelo=nivel>"`.
 3. **Escopo estrito:** nunca altere arquivos de outros projetos (ex.: `hub-ia` ou outro app) a partir deste projeto — registre a pendência ou entregue um prompt pronto para o usuário colar na conversa do outro projeto.
-4. Mostre o resumo das etapas, alertas de premissas/cotas e modelos recomendados ao usuário. Nunca recomende nível de raciocínio (`Low`/`Medium`/`High`) como se viesse de benchmark (o esforço nos placares é só o que cada fonte mediu), e lembre que quem troca o modelo no menu é o usuário.
-5. Depois de salvo, não rode o `cli.mjs` em mensagens comuns: siga o acompanhamento do `AGENTS.md` do projeto (marcar `[x]` no `PLANO_MAESTRO.md` ao concluir etapa e exibir o rodapé curto com a próxima etapa e modelo sugerido).
+4. **Entrega pronta (merge direto):** ao concluir e validar com testes, já integre na `main` (commit, push e merge sem pedir confirmação de PR/merge). Só peça confirmação antes de ações destrutivas/irreversíveis.
+5. Mostre o resumo das etapas, alertas de premissas/cotas e modelos recomendados ao usuário. Nunca recomende nível de raciocínio (`Low`/`Medium`/`High`) como se viesse de benchmark (o esforço nos placares é só o que cada fonte mediu), e lembre que quem troca o modelo no menu é o usuário.
+6. Depois de salvo, não rode o `cli.mjs` em mensagens comuns: siga o acompanhamento do `AGENTS.md` do projeto (marcar `[x]` no `PLANO_MAESTRO.md` ao concluir etapa e exibir o rodapé curto com a próxima etapa e modelo sugerido).
 
