@@ -4,7 +4,7 @@
 // Exemplos:
 //   1) Avaliar um plano inteiro (Etapa 1 / escopo):
 //      node cli.mjs --plano rascunho.md --salvar PLANO_MAESTRO.md
-//      cat rascunho.md | node cli.mjs --plano - --sem "Opus"
+//      cat rascunho.md | node cli.mjs --plano - --sem "Carbon"
 //
 //   2) Ver ponto atual e próxima etapa de um PLANO_MAESTRO.md:
 //      node cli.mjs --proximo PLANO_MAESTRO.md
@@ -13,7 +13,7 @@
 //      node cli.mjs --regra-projeto
 //
 //   4) Consulta pontual de uma tarefa:
-//      node cli.mjs "arquitetar o banco de dados" --atual gemini-helium-high --sem "Opus"
+//      node cli.mjs "arquitetar o banco de dados" --atual gemini-helium-high --sem "Carbon"
 import fs from 'node:fs';
 import path from 'node:path';
 import {advise} from './core/advisor.mjs';
@@ -87,7 +87,7 @@ function usage() {
     '  --salvar <arquivo.md>    Salva PLANO_MAESTRO.md e já garante a regra em AGENTS.md',
     '  --perfil "<tipos>"       Premissas iniciais: android, web, dados, cli (ex.: android,web,dados)',
     '  --sem-regra              Usado com --salvar para não tocar no AGENTS.md',
-    '  --sem "<modelo>"         Exclui modelo(s) só nesta consulta (ex.: --sem "Opus,Sonnet")',
+    '  --sem "<modelo>"         Exclui modelo(s) só nesta consulta (ex.: --sem "Carbon,Hydrogen")',
     '  --cota "<modelo=nivel>"  Ajusta cota só nesta consulta (ex.: --cota "Neon=Escassa")',
     '  --atual <modelo>         Modelo selecionado atualmente (consulta pontual)',
     '  --dificuldade <nivel>    simple | medium | complex (consulta pontual)',

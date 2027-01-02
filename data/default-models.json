@@ -50,31 +50,5 @@
     "availability": "Disponível",
     "quota": "Normal",
     "constraints": ""
-  },
-  {
-    "id": "ag-opus-55",
-    "name": "Claude Opus 5.5",
-    "platform": "Google Antigravity",
-    "plan": "Antigravity",
-    "accessLabel": "Claude Opus 5.5",
-    "reasoning": "medium",
-    "tool": "antigravity",
-    "tools": "arquivos, terminal, navegador, pesquisa na web",
-    "availability": "Disponível",
-    "quota": "Escassa",
-    "constraints": ""
-  },
-  {
-    "id": "ag-sonnet-55",
-    "name": "Claude Sonnet 5.5",
-    "platform": "Google Antigravity",
-    "plan": "Antigravity",
-    "accessLabel": "Claude Sonnet 5.5",
-    "reasoning": "medium",
-    "tool": "antigravity",
-    "tools": "arquivos, terminal, navegador, pesquisa na web",
-    "availability": "Disponível",
-    "quota": "Escassa",
-    "constraints": ""
   }
 ]

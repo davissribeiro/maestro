@@ -38,17 +38,14 @@ Para manter tudo enxuto sem repetir um manual gigante em todo projeto, o Maestro
 | **Gemini 4 Carbon** | Normal |
 | **Gemini Helium** | Normal |
 | **Gemini 4 Hydrogen** | Normal |
-| **Claude Opus 5.5** | **Escassa** |
-| **Claude Sonnet 5.5** | **Escassa** |
 
-*(Os modelos marcados como **Escassa** ficam reservados para etapas complexas, evitando gastar limite pequeno em tarefas simples ou intermediárias.)*
+*(Caso você marque algum modelo como **Escassa** no dia, ele fica reservado para etapas complexas, evitando gastar limite pequeno em tarefas simples ou intermediárias.)*
 
 ### Limitações honestas (sem inventar dados)
 
 - **Nível de raciocínio (`Low` / `Medium` / `High` / `Extra`):** hoje **não há dados de benchmark suficientes** para recomendar qual nível de raciocínio usar dentro de cada modelo (apenas 1 placar mediu vários níveis do mesmo modelo). Por isso o Maestro recomenda **qual modelo usar**, e mostra o esforço medido apenas ao lado das notas dos placares, por transparência.
 - **Troca de modelo:** o plugin não troca o seletor do Antigravity sozinho — ele recomenda para você trocar no menu.
-- **Claude dentro do Antigravity:** na base atual, `Claude Opus 5.5` e `Claude Sonnet 5.5` têm medições gerais e no Claude Code, mas ainda não têm medição específica dentro do Antigravity. O Maestro avisa isso em vez de assumir que são piores.
-- **Cotas em tempo real:** o Antigravity não expõe a barra de cota restante para plugins. Quando alguma cota acabar no dia, basta avisar no chat (ou passar `--sem "Opus"` / `--cota "Neon=Escassa"`).
+- **Cotas em tempo real:** o Antigravity não expõe a barra de cota restante para plugins. Quando alguma cota acabar no dia, basta avisar no chat (ou passar `--sem "Carbon"` / `--cota "Neon=Escassa"`).
 
 ---
 
@@ -61,7 +58,7 @@ Em conversas na nuvem (onde plugins locais do seu PC não carregam), basta anexa
 node cli.mjs --plano rascunho.md --perfil android,web,dados --salvar PLANO_MAESTRO.md
 
 #    (também aceita via stdin e filtros temporários de cota)
-cat rascunho.md | node cli.mjs --plano - --perfil web --sem "Opus" --cota "Neon=Escassa"
+cat rascunho.md | node cli.mjs --plano - --perfil web --sem "Carbon" --cota "Neon=Escassa"
 
 # 2. Ver ponto atual e próxima etapa de um plano salvo (rodapé de 2-3 linhas)
 node cli.mjs --proximo PLANO_MAESTRO.md
@@ -70,7 +67,7 @@ node cli.mjs --proximo PLANO_MAESTRO.md
 node cli.mjs --regra-projeto --perfil android,web
 
 # 4. Consulta pontual de uma tarefa isolada (5 a 7 linhas enxutas)
-node cli.mjs "arquitetar o banco de dados e a segurança" --atual gemini-helium-high --sem "Opus"
+node cli.mjs "arquitetar o banco de dados e a segurança" --atual gemini-helium-high --sem "Carbon"
 ```
 
 ---
@@ -107,6 +104,6 @@ npm test
 - `core/recommend.js`, `core/evidence.js`, `core/tools-list.js` — motor puro reaproveitado do Orquestrador
 - `core/store.mjs` — persistência local em JSON
 - `data/evidence.json` — base real de benchmarks (11 fontes, 91 benchmarks, 412 medições)
-- `data/default-models.json` — seus 6 modelos do Antigravity com cotas padrão
+- `data/default-models.json` — os 4 modelos Gemini disponíveis no Antigravity (Neon, Carbon, Helium e Hydrogen) com cotas padrão
 - `plugin.json`, `hooks.json`, `hooks/pre-invocation.mjs`, `mcp_config.json`, `mcp/server.mjs`, `rules/AGENTS.md`, `skills/maestro/SKILL.md` — pacote completo do plugin local
 - `tests/maestro.test.mjs` — testes automatizados

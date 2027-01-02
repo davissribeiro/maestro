@@ -39,7 +39,7 @@ const TOOLS = [
         sem: {
           type: 'array',
           items: {type: 'string'},
-          description: 'Modelos para desconsiderar apenas nesta avaliação (ex.: ["Opus"]).',
+          description: 'Modelos para desconsiderar apenas nesta avaliação (ex.: ["Carbon"]).',
         },
         cotas: {
           type: 'array',
@@ -103,7 +103,7 @@ const TOOLS = [
         sem: {
           type: 'array',
           items: {type: 'string'},
-          description: 'Modelos para desconsiderar só nesta consulta (ex.: ["Opus"]).',
+          description: 'Modelos para desconsiderar só nesta consulta (ex.: ["Carbon"]).',
         },
         cotas: {
           type: 'array',
@@ -153,7 +153,7 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        modelo: {type: 'string', description: 'ID ou nome do modelo (ex.: ag-neon, Gemini 4 Neon, Claude Opus 5.5).'},
+        modelo: {type: 'string', description: 'ID ou nome do modelo (ex.: ag-neon, Gemini 4 Neon, Gemini Helium).'},
         disponibilidade: {
           type: 'string',
           enum: ['Disponível', 'Cota baixa', 'Desconhecida', 'Cota esgotada', 'Sem acesso'],

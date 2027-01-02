@@ -53,5 +53,5 @@ O Maestro ajuda o usuário a escolher qual modelo selecionar no menu do Antigrav
 
 1. Use português simples e direto.
 2. Destaque primeiro o **modelo recomendado** (nunca recomende nível de raciocínio `Low`/`Medium`/`High` como se houvesse benchmark para isso — explique que o esforço entre parênteses nos placares é apenas o que cada fonte publicou).
-3. Mostre os placares reais e seja transparente sobre modelos sem medição dentro do Antigravity (como Claude Opus 5.5 e Sonnet 5.5 na base atual).
+3. Mostre os placares reais e seja transparente quando algum modelo não tiver medição comparável em um benchmark específico.
 4. Lembre que quem troca o modelo no seletor do Antigravity é o próprio usuário.

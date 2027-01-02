@@ -41,7 +41,7 @@ const SAMPLE_PLAN = `# App Saúde
 - Tipo de trabalho: Interfaces, design e web
 - Dificuldade: Intermediária
 - Onde roda: Agente no repositório
-- IA sugerida: Claude Sonnet 5.5
+- IA sugerida: Gemini 4 Carbon
 `;
 
 function makeTempDir() {
@@ -65,11 +65,11 @@ function assertStrictPreInvocationSchema(out) {
   }
 }
 
-test('base de evidências e 6 modelos do Antigravity com Opus e Sonnet escassos', () => {
+test('base de evidências e 4 modelos Gemini disponíveis no Antigravity (sem Opus e Sonnet)', () => {
   const ev = loadEvidence();
   const models = loadDefaultModels();
   assert.ok(ev.measurements.length >= 400);
-  assert.equal(models.length, 6);
+  assert.equal(models.length, 4);
   assert.deepEqual(
     models.map(m => [m.name, m.quota]),
     [
@@ -77,10 +77,9 @@ test('base de evidências e 6 modelos do Antigravity com Opus e Sonnet escassos'
       ['Gemini 4 Carbon', 'Normal'],
       ['Gemini Helium', 'Normal'],
       ['Gemini 4 Hydrogen', 'Normal'],
-      ['Claude Opus 5.5', 'Escassa'],
-      ['Claude Sonnet 5.5', 'Escassa'],
     ]
   );
+  assert.equal(models.some(m => /opus|sonnet/i.test(m.name)), false);
 });
 
 test('detectIntent reconhece ligar, desligar, modo pausa e consulta pontual', () => {
@@ -264,18 +263,19 @@ test('cli.mjs cobre consulta pontual, --plano via stdin, --salvar, --proximo, --
         '--sugerido',
         'Gemini 4 Neon',
         '--sem',
-        'Opus',
+        'Carbon',
       ],
       {encoding: 'utf8', env: {...process.env, MAESTRO_DATA_DIR: dir}}
     );
     assert.equal(single.status, 0, single.stderr);
     assert.match(single.stdout, /^RECOMENDADO:/m);
+    assert.doesNotMatch(single.stdout.split('\n')[0], /Carbon/i);
     assert.doesNotMatch(single.stdout.split('\n')[0], /esforço/i);
     assert.match(single.stdout, /^SUGERIDO \(Gemini 4 Neon\):/m);
 
     const planRun = spawnSync(
       process.execPath,
-      [CLI, '--plano', '-', '--salvar', saved, '--sem', 'Opus', '--cota', 'Neon=Escassa'],
+      [CLI, '--plano', '-', '--salvar', saved, '--sem', 'Carbon', '--cota', 'Neon=Escassa'],
       {input: SAMPLE_PLAN, encoding: 'utf8', env: {...process.env, MAESTRO_DATA_DIR: dir}}
     );
     assert.equal(planRun.status, 0, planRun.stderr);
